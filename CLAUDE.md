@@ -237,13 +237,13 @@ Finish each phase's checklist before starting the next. Phases 0 to 5 produce th
 Output: working environment and pipeline skeleton.
 
 ### Phase 1: Data acquisition and labeling
-- [ ] Download all sources on the same day; record the data cutoff date
-- [ ] Parse every cvelistV5 JSON into one Parquet table, CNA container only
-- [ ] Download KEV JSON; EPSS for needed dates; NVD feeds (for H2 only)
-- [ ] Join on CVE ID; create `y`, `kev_date_added`, `days_to_kev`
-- [ ] Filter: PUBLISHED, 2010 onward, English description
-- [ ] Build near-duplicate group IDs (section 3 rule)
-- [ ] Checks: rows and positives per year, duplicate IDs, confirm no `adp` columns, NIST coverage by year and label (for the H2 window)
+- [x] Download all sources on the same day; record the data cutoff date
+- [x] Parse every cvelistV5 JSON into one Parquet table, CNA container only
+- [x] Download KEV JSON; EPSS for needed dates; NVD feeds (for H2 only)
+- [x] Join on CVE ID; create `y`, `kev_date_added`, `days_to_kev`
+- [x] Filter: PUBLISHED, 2010 onward, English description
+- [x] Build near-duplicate group IDs (section 3 rule)
+- [x] Checks: rows and positives per year, duplicate IDs, confirm no `adp` columns, NIST coverage by year and label (for the H2 window)
 Output: `data/processed/cves.parquet` and a one-page `data/processed/data_card.md`.
 
 ### Phase 2: Exploratory analysis (Ch 2, 12, 13)
@@ -377,8 +377,15 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 - Topic confirmed by Prof. Rai. Project name: Bug Risk Radar.
 - Phase 0 done (2026-11-12): `.venv` built on Python 3.14.7 (all packages have wheels, smoke test passed for xgboost and pygam), `requirements.txt` pinned (151 lines), repo skeleton and `.gitignore` created, README written, git identity confirmed. `brew install libomp` was needed for XGBoost on Mac.
 - Open issues: none. Nothing pushed yet (waiting for Arjun).
-- Data cutoff date: not set yet (set in Phase 1).
-- Next step: Phase 1 (data acquisition and labeling), after Arjun reviews Phase 0.
+- Phase 1 done (2026-11-12): all sources downloaded 2026-11-12 (KEV catalog 2026.11.10, NVD release v2026.11.12-010015). `data/processed/cves.parquet` has 365,933 rows and 1,751 positives (0.48%). 131,265 near-duplicate groups, largest 844 (Linux kernel batch). No `adp` columns, no duplicate IDs, 0 parse errors. Full numbers in `data/processed/data_card.md`.
+- KEV accounting: 1,779 entries; 0 missing from cvelistV5; 28 dropped as published before 2010; 1,751 kept.
+- Rule 3: by CNA `providerMetadata.dateUpdated` 639 of 1,751 positives were updated after KEV listing. By record-level date it is all 1,751 (ADP updates), as expected.
+- Data cutoff date: **2026-11-12**. Right-censoring date for survival and anchor for the last-3-months check (47,616 rows and 76 positives in that window).
+- Surprises to know: 2026 has 96,872 published CVEs (about double 2025) with a 0.22% positive rate (label immaturity). 223 positives have a KEV date before the publish date (57 by more than one day). `nvd_vuln_status` separates labels (positives Analyzed, negatives mostly Modified), so it is never a feature.
+- **OPEN DECISION (H2 window):** the strict rule (NIST-sourced CVSS, CWE and CPE each above 95 percent for both labels, every year) fails for all of 2020 to 2023. CPE passes everywhere. CVSS passes in 2020 and 2021 only (2022 positives 90.0, 2023 positives 84.2 and negatives 92.8). NIST CWE fails everywhere (55 to 83 percent) because NIST often adds no CWE of its own when the CNA gave one. NIST analysis status (Analyzed or Modified) is 100 percent for both labels in all four years. Needs Arjun's call before Phase 5; no years dropped yet.
+- Note: the grouping rule cannot split a group across years (same publish day), so it only matters for CV inside a training span such as tuning.
+- Nothing from Phase 1 pushed yet.
+- Next step: Phase 2 (EDA), after Arjun reviews Phase 1 and settles the H2 window.
 
 ## 14. Decision log
 
@@ -392,3 +399,9 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 | 6 | Scope tiers instead of a dated schedule | Finish as early as possible; core work first |
 | 7 | Keep Python 3.14.7 (only version installed; CLAUDE.md says 3.11+) | Every required package resolved with prebuilt wheels and passed a smoke test |
 | 8 | Installed `libomp` with Homebrew (approved by Arjun) | XGBoost cannot load without the OpenMP runtime on macOS |
+| 9 | EPSS download deferred to Phase 5 | Benchmark only and historical files do not change |
+| 10 | NVD feeds downloaded for 2020 to 2026 only; coverage check uses CVEs with ID year 2020 or later (6,837 older IDs published 2020+ excluded) | Enough for the H2 coverage check; older IDs would look unenriched only because their feeds were not fetched |
+| 11 | Rule 3 uses CNA `providerMetadata.dateUpdated`; record-level `dateUpdated` also stored | ADP updates bump the record-level date on every KEV entry |
+| 12 | CNA CVSS keeps the newest version present (4.0, 3.1, 3.0, 2.0) with a version column; description accepts language codes starting with "en" | Per Arjun |
+| 13 | Placeholder vendor or product names (n/a, unknown, unspecified and similar) count as missing, so the CVE forms its own group | Stops unrelated CVEs with no real vendor from being merged into one group |
+| 14 | NIST fields stored in a separate file (`nvd_enrichment.parquet`); `ref_` columns kept in `cves.parquet` but excluded from the main model | Makes accidental use in the main model harder (rules 2, 6 and 7) |

@@ -1,0 +1,29 @@
+{
+  "cutoff_date": "2026-11-12",
+  "kev_catalog_version": "2026.11.10",
+  "kev_entries": 1779,
+  "cvelist_files": 424919,
+  "duplicate_cve_ids": 0,
+  "parse_errors": 0,
+  "state_counts": {
+    "PUBLISHED": 405749,
+    "REJECTED": 19170
+  },
+  "kev_missing_from_cvelist": 0,
+  "kev_not_published_state": 0,
+  "kev_pre_2010": 28,
+  "kev_no_english_description": 0,
+  "dropped_not_published": 19170,
+  "dropped_pre_2010_or_no_date": 39816,
+  "dropped_no_english_description": 0,
+  "kev_negative_days_to_kev": 223,
+  "positives_cna_date_missing": 0,
+  "positives_updated_after_kev_cna": 639,
+  "positives_updated_after_kev_record": 1751,
+  "n_rows": 365933,
+  "n_positives": 1751,
+  "n_groups": 131265,
+  "largest_group_size": 844,
+  "groups_with_more_than_one_cve": 36843,
+  "kev_kept": 1751
+}
