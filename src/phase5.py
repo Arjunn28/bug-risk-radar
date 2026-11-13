@@ -546,7 +546,7 @@ def sensitivity_extra():
     print(share.to_string())
 
 
-if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis"):
+if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart"):
     {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival,
      "nvd_history": nvd_history, "h2_fields": h2_fields, "sensitivity_extra": sensitivity_extra}[sys.argv[1]]()
 
@@ -665,5 +665,73 @@ def xgb_diagnosis():
     print(json.dumps(out, indent=1, default=float))
 
 
-if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis"):
-    {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis}[sys.argv[1]]()
+# ---------------------------------------------------------------- SHAP chart with plain labels (decision 63)
+_CVSS = {"av": ("attack vector", {"N": "network", "A": "adjacent", "L": "local", "P": "physical"}),
+         "ac": ("attack complexity", {"L": "low", "H": "high"}), "pr": ("privileges required", {"N": "none", "L": "low", "H": "high"}),
+         "ui": ("user interaction", {"N": "none", "R": "required"}), "s": ("scope", {"U": "unchanged", "C": "changed"}),
+         "c": ("confidentiality impact", {"N": "none", "L": "low", "H": "high"}), "i": ("integrity impact", {"N": "none", "L": "low", "H": "high"}),
+         "a": ("availability impact", {"N": "none", "L": "low", "H": "high"}), "at": ("attack requirements", {"N": "none", "P": "present"})}
+_FIXED = {"std__cvss_score_f": "CNA CVSS base score", "log__n_versions": "Affected versions, count (log)",
+          "log__n_products": "Affected products, count (log)", "log__n_vendors": "Affected vendors, count (log)",
+          "log__desc_len": "Description length (log)", "log__vendor_kev_365d": "Vendor KEV entries, last 365 days",
+          "log__vendor_cve_365d": "Vendor CVEs, last 365 days", "bin__has_cna_score": "Has a CNA score", "bin__has_vendor": "Has a vendor name",
+          "bin__flag_remote": "Text says: remote", "bin__flag_unauth": "Text says: unauthenticated",
+          "bin__flag_arbitrary_code": "Text says: arbitrary code", "bin__flag_vpn": "Text says: VPN",
+          "bin__flag_firewall": "Text says: firewall", "bin__flag_gateway": "Text says: gateway"}
+
+
+def pretty_feature(name):
+    """Plain-English label for a model feature name (display only)."""
+    if name in _FIXED:
+        return _FIXED[name]
+    if name.startswith("cat__assigner_f_"):
+        return "CNA: " + name[len("cat__assigner_f_"):].replace("_", " ").title()
+    if name.startswith("cat__vendor_f_"):
+        return "Vendor: " + name[len("cat__vendor_f_"):].title()
+    if name.startswith("cat__cwe_first_"):
+        return "CNA weakness: " + name[len("cat__cwe_first_"):]
+    if name.startswith("cat__pub_month_s_"):
+        return "Publication month: " + name[len("cat__pub_month_s_"):]
+    if name.startswith("cat__cvss_version_f_"):
+        return "CNA CVSS version: " + name[len("cat__cvss_version_f_"):]
+    if name.startswith("cat__cvss_"):
+        key, _, val = name[len("cat__cvss_"):].partition("_f_")
+        label, vals = _CVSS.get(key, (key, {}))
+        return f"CVSS {label}: {vals.get(val, val)}"
+    return f'Word: "{name}"'                       # a TF-IDF term
+
+
+def shap_chart():
+    """Redraw the XGBoost SHAP summary with plain labels. Same saved model and same seed-42 sample as `interpret`."""
+    import joblib
+    import shap
+    from src.final_test import load_full_static
+    fitted = joblib.load(ROOT / "data" / "interim" / "final_models.joblib")
+    fe, top = fitted["featurizer"], fitted["xgb_top5000"]
+    sn, tn = fe.struct_.get_feature_names_out(), fe.tfidf_.get_feature_names_out()
+    names = np.concatenate([sn, tn[top]])
+    te = load_full_static(mask=True)
+    te = te[te.pub_year >= 2025].reset_index(drop=True)
+    rng = np.random.default_rng(42)
+    idx = np.r_[np.flatnonzero(te.y == 1), rng.choice(np.flatnonzero(te.y == 0), 20000, replace=False)]
+    X = sp.hstack([fe.transform_struct(te), fe.transform_text(te)[:, top]], format="csr").astype(np.float32)[idx]
+    sv = shap.TreeExplainer(fitted["xgboost"]).shap_values(X)
+    # proof that nothing changed: the recomputed importances must equal the saved table
+    saved = pd.read_csv(TAB / "xgboost_shap_importance.csv", index_col=0)["mean_abs_shap"]
+    now = pd.Series(np.abs(sv).mean(axis=0), index=names).loc[saved.index]
+    assert np.allclose(now.to_numpy(), saved.to_numpy(), atol=1e-4), "SHAP values differ from the saved importance table"
+    print(f"recomputed mean |SHAP| matches the saved table for all {len(saved)} listed features (max diff {np.abs(now - saved).max():.2e})")
+    order = np.argsort(-np.abs(sv).mean(axis=0))[:20]
+    pretty = [pretty_feature(n) for n in names[order]]
+    assert len(set(pretty)) == len(pretty), pretty
+    np.savez_compressed(ROOT / "data" / "interim" / "xgboost_shap_top20.npz", shap=sv[:, order], x=X[:, order].toarray(), names=names[order], pretty=np.array(pretty))
+    saved.to_frame().assign(label=[pretty_feature(n) for n in saved.index]).to_csv(TAB / "xgboost_shap_importance.csv")
+    plt.figure()
+    shap.summary_plot(sv[:, order], X[:, order].toarray(), feature_names=pretty, max_display=20, show=False, plot_size=(11, 8))
+    plt.title("XGBoost: features that move the score most (SHAP, test sample)", loc="left", fontweight="bold")
+    plt.savefig(FIG / "slide_shap_summary.png", dpi=200, bbox_inches="tight", facecolor=SURF); plt.close("all")
+    print("\n".join(f"{n:40s} <- {r}" for n, r in zip(pretty, names[order])))
+
+
+if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart"):
+    {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis, "shap_chart": shap_chart}[sys.argv[1]]()

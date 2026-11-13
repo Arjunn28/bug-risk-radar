@@ -1,41 +1,41 @@
-,mean_abs_shap
-cat__assigner_f_microsoft,0.14973214
-std__cvss_score_f,0.1387191
-log__n_versions,0.13088308
-cross,0.12821116
-code,0.12716019
-remote,0.114379466
-cross site,0.10977174
-and,0.09145147
-the,0.08224663
-for,0.074352495
-plugin,0.07400318
-bin__flag_unauth,0.07292945
-in,0.071318194
-cat__cvss_ui_f_R,0.066208325
-cat__cvss_c_f_N,0.058912303
-wordpress,0.05784115
-cat__cvss_pr_f_L,0.057681534
-cat__cvss_i_f_N,0.057490595
-xss,0.057206
-cat__cvss_c_f_L,0.055913676
-prior,0.0555388
-file,0.052872185
-has,0.05143508
-cat__vendor_f_infrequent_sklearn,0.05011425
-to,0.046539783
-denial,0.04122847
-kernel,0.039274313
-service,0.038407706
-arbitrary,0.03793925
-log__n_products,0.035549313
-user,0.035089046
-denial of,0.03454097
-authorization,0.033799823
-this,0.03373067
-makes,0.033217885
-issue affects,0.03306065
-following vulnerability,0.032833595
-via the,0.03251418
-log__desc_len,0.032342825
-vulnerability in,0.03152906
+,mean_abs_shap,label
+cat__assigner_f_microsoft,0.14973214,CNA: Microsoft
+std__cvss_score_f,0.1387191,CNA CVSS base score
+log__n_versions,0.13088308,"Affected versions, count (log)"
+cross,0.12821116,"Word: ""cross"""
+code,0.12716019,"Word: ""code"""
+remote,0.114379466,"Word: ""remote"""
+cross site,0.10977174,"Word: ""cross site"""
+and,0.09145147,"Word: ""and"""
+the,0.08224663,"Word: ""the"""
+for,0.074352495,"Word: ""for"""
+plugin,0.07400318,"Word: ""plugin"""
+bin__flag_unauth,0.07292945,Text says: unauthenticated
+in,0.071318194,"Word: ""in"""
+cat__cvss_ui_f_R,0.066208325,CVSS user interaction: required
+cat__cvss_c_f_N,0.058912303,CVSS confidentiality impact: none
+wordpress,0.05784115,"Word: ""wordpress"""
+cat__cvss_pr_f_L,0.057681534,CVSS privileges required: low
+cat__cvss_i_f_N,0.057490595,CVSS integrity impact: none
+xss,0.057206,"Word: ""xss"""
+cat__cvss_c_f_L,0.055913676,CVSS confidentiality impact: low
+prior,0.0555388,"Word: ""prior"""
+file,0.052872185,"Word: ""file"""
+has,0.05143508,"Word: ""has"""
+cat__vendor_f_infrequent_sklearn,0.05011425,Vendor: Infrequent_Sklearn
+to,0.046539783,"Word: ""to"""
+denial,0.04122847,"Word: ""denial"""
+kernel,0.039274313,"Word: ""kernel"""
+service,0.038407706,"Word: ""service"""
+arbitrary,0.03793925,"Word: ""arbitrary"""
+log__n_products,0.035549313,"Affected products, count (log)"
+user,0.035089046,"Word: ""user"""
+denial of,0.03454097,"Word: ""denial of"""
+authorization,0.033799823,"Word: ""authorization"""
+this,0.03373067,"Word: ""this"""
+makes,0.033217885,"Word: ""makes"""
+issue affects,0.03306065,"Word: ""issue affects"""
+following vulnerability,0.032833595,"Word: ""following vulnerability"""
+via the,0.03251418,"Word: ""via the"""
+log__desc_len,0.032342825,Description length (log)
+vulnerability in,0.03152906,"Word: ""vulnerability in"""

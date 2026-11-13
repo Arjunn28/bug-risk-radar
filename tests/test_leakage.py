@@ -239,3 +239,13 @@ def test_bootstrap_topk_point_matches_topk_per_month_without_resampling():
     b = bootstrap_topk(df, {"s": s}, k=50, n=30)
     p, r = topk_per_month(df, s.to_numpy(), 50)
     assert abs(b["s"]["precision"].mean() - p) < 0.05 and abs(b["s"]["recall"].mean() - r) < 0.08
+
+
+def test_pretty_feature_labels_are_plain():
+    from src.phase5 import pretty_feature
+    assert pretty_feature("cat__assigner_f_microsoft") == "CNA: Microsoft"
+    assert pretty_feature("log__vendor_kev_365d") == "Vendor KEV entries, last 365 days"
+    assert pretty_feature("cat__cvss_ui_f_R") == "CVSS user interaction: required"
+    assert pretty_feature("cross site") == 'Word: "cross site"'
+    for raw in ["cat__vendor_f_apple", "std__cvss_score_f", "bin__flag_vpn", "cat__cwe_first_CWE-79", "cat__pub_month_s_5"]:
+        assert "__" not in pretty_feature(raw)
