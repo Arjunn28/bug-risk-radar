@@ -1,0 +1,143 @@
+{
+  "frozen_on": "2026-11-12",
+  "code_head_when_frozen": "c3649804673196e37a1e92037d606c0254a47543",
+  "data": {
+    "train_years": "2010 to 2024",
+    "test_years": "2025 to 2026",
+    "test_set_touched": false,
+    "cutoff_date": "2026-11-12",
+    "h3_cohort": "published 2022-01-01 onward"
+  },
+  "seed": 42,
+  "features": {
+    "mask_hindsight": true,
+    "structured_columns": [
+      "n_vendors",
+      "n_products",
+      "n_versions",
+      "desc_len",
+      "vendor_kev_365d",
+      "vendor_cve_365d",
+      "cvss_score_f",
+      "has_cna_score",
+      "has_vendor",
+      "flag_remote",
+      "flag_unauth",
+      "flag_arbitrary_code",
+      "flag_vpn",
+      "flag_firewall",
+      "flag_gateway",
+      "assigner_f",
+      "vendor_f",
+      "cwe_first",
+      "cvss_version_f",
+      "cvss_av_f",
+      "cvss_ac_f",
+      "cvss_pr_f",
+      "cvss_ui_f",
+      "cvss_s_f",
+      "cvss_c_f",
+      "cvss_i_f",
+      "cvss_a_f",
+      "pub_month_s"
+    ],
+    "tfidf": {
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 5,
+      "sublinear_tf": true
+    },
+    "xgboost_tfidf_top_terms": 5000,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "pca_components_for_rf": 50,
+    "fit_scope": "inside each training fold or the full 2010 to 2024 training set",
+    "vendor_aliases": "src/features.py VENDOR_ALIASES"
+  },
+  "finalists": [
+    {
+      "model": "lasso",
+      "params": {
+        "C": 1.0
+      },
+      "config_id": "C=1.0",
+      "tune_mean_pr_auc_cv3_5": 0.07997675809896587,
+      "cv_mean_pr_auc_all5": 0.07070121461669741,
+      "calibration": "platt"
+    },
+    {
+      "model": "ridge",
+      "params": {
+        "C": 1.0
+      },
+      "config_id": "C=1.0",
+      "tune_mean_pr_auc_cv3_5": 0.08321381519530674,
+      "cv_mean_pr_auc_all5": 0.07543184048703877,
+      "calibration": "platt"
+    },
+    {
+      "model": "xgboost",
+      "params": {
+        "max_depth": 8,
+        "learning_rate": 0.05,
+        "n_estimators": 400
+      },
+      "config_id": "max_depth=8_learning_rate=0.05_n_estimators=400",
+      "tune_mean_pr_auc_cv3_5": 0.059728368870218894,
+      "cv_mean_pr_auc_all5": 0.052338307189935374,
+      "calibration": "platt"
+    }
+  ],
+  "fixed_settings": {
+    "lasso": {
+      "input": "structured features + masked TF-IDF",
+      "solver": "liblinear",
+      "l1_ratio": 1.0,
+      "class_weight": "balanced",
+      "tol": 0.001,
+      "max_iter": 200
+    },
+    "ridge": {
+      "input": "structured features + masked TF-IDF",
+      "solver": "lbfgs",
+      "l1_ratio": 0.0,
+      "class_weight": "balanced",
+      "tol": 0.0001,
+      "max_iter": 1000
+    },
+    "xgboost": {
+      "input": "structured features + top 5,000 TF-IDF terms by training document frequency",
+      "tree_method": "hist",
+      "subsample": 0.8,
+      "colsample_bytree": 0.5,
+      "scale_pos_weight": "negatives / positives of the training set",
+      "n_jobs": 10
+    }
+  },
+  "text_rule": {
+    "hindsight_flag": "src/features.py HIND_RE (7 strict patterns plus past tense, word boundaries)",
+    "masking": "drop every flagged sentence; if a description would become empty, drop only the hindsight clause (decision 39)",
+    "desc_len": "length of the masked text",
+    "embeddings": "re-encoded from masked text (sensitivity run only uses raw)"
+  },
+  "vendor_history": {
+    "window_days": 365,
+    "features": [
+      "vendor_cve_365d",
+      "vendor_kev_365d"
+    ],
+    "transform": "log1p",
+    "kev_launch": "2021-11-03 (count is zero before this date)"
+  },
+  "excluded_from_features": [
+    "year columns",
+    "declared_exploited",
+    "references",
+    "NIST fields",
+    "adp",
+    "EPSS"
+  ],
+  "calibration_plan": "Fit the chosen calibrator on the pooled out-of-fold scores of CV1 to CV5 (validation years 2020 to 2024, each scored by a model trained only on earlier years). Apply it to the scores of the final model trained on 2010 to 2024. No 2025 to 2026 row is used.",
+  "phase5_rule": "Score 2025 to 2026 exactly once with these settings. No retuning after the test set is seen."
+}

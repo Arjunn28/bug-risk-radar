@@ -82,6 +82,6 @@ Random seed is 42 everywhere.
 
 ## Status
 
-Phases 0 to 3 complete (setup, data, exploratory analysis, features and baselines). Next: Phase 4 (model suite).
+Phases 0 to 4 complete (setup, data, exploratory analysis, features and baselines, core models). Next: Phase 5 (final test).
 
 Run the leakage tests with `python -m pytest`.

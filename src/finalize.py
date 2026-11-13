@@ -85,6 +85,21 @@ def main(finalists):
             "cv_mean_pr_auc_all5": float(per_fold[per_fold.model == m].pr_auc.mean()),
             "calibration": mean.loc[m, "chosen_calibration"],
         } for m in finalists],
+        "fixed_settings": {
+            "lasso": {"input": "structured features + masked TF-IDF", "solver": "liblinear", "l1_ratio": 1.0, "class_weight": "balanced",
+                      "tol": 1e-3, "max_iter": 200},
+            "ridge": {"input": "structured features + masked TF-IDF", "solver": "lbfgs", "l1_ratio": 0.0, "class_weight": "balanced",
+                      "tol": 1e-4, "max_iter": 1000},
+            "xgboost": {"input": "structured features + top 5,000 TF-IDF terms by training document frequency", "tree_method": "hist",
+                        "subsample": 0.8, "colsample_bytree": 0.5, "scale_pos_weight": "negatives / positives of the training set",
+                        "n_jobs": 10},
+        },
+        "text_rule": {"hindsight_flag": "src/features.py HIND_RE (7 strict patterns plus past tense, word boundaries)",
+                      "masking": "drop every flagged sentence; if a description would become empty, drop only the hindsight clause (decision 39)",
+                      "desc_len": "length of the masked text", "embeddings": "re-encoded from masked text (sensitivity run only uses raw)"},
+        "vendor_history": {"window_days": 365, "features": ["vendor_cve_365d", "vendor_kev_365d"], "transform": "log1p",
+                           "kev_launch": "2021-11-03 (count is zero before this date)"},
+        "excluded_from_features": ["year columns", "declared_exploited", "references", "NIST fields", "adp", "EPSS"],
         "calibration_plan": ("Fit the chosen calibrator on the pooled out-of-fold scores of CV1 to CV5 (validation years 2020 to 2024, "
                              "each scored by a model trained only on earlier years). Apply it to the scores of the final model "
                              "trained on 2010 to 2024. No 2025 to 2026 row is used."),

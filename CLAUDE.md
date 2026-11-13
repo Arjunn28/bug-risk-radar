@@ -261,12 +261,14 @@ Output: EDA notebook and 4 to 6 candidate slide charts.
 Output: `src/features.py`, `src/evaluate.py`, baseline results table.
 
 ### Phase 4: Model suite (Ch 4, 6, 7, 8, 9, 10)
-- [ ] Lasso and ridge logistic; tune C by CV
-- [ ] Naive Bayes; LDA on PCA components; KNN on embeddings
-- [ ] Linear SVM with calibration
-- [ ] Pruned tree; random forest; XGBoost (tune depth, learning rate, n_estimators)
-- [ ] GAM (extension)
-- [ ] MLP on embeddings plus structured features with early stopping
+- [x] Lasso and ridge logistic; tune C by CV
+- [x] Naive Bayes
+- [ ] LDA on PCA components; KNN on embeddings (Tier 2, after Phase 5)
+- [ ] Linear SVM with calibration (Tier 2, after Phase 5)
+- [x] Random forest; XGBoost (tune depth, learning rate, n_estimators)
+- [ ] Pruned tree (Tier 2, after Phase 5)
+- [ ] GAM (extension, Tier 2, after Phase 5)
+- [x] MLP on embeddings plus structured features with early stopping
 Output: CV results table; best 2 to 3 models chosen for the test set.
 
 ### Phase 5: Final test, inference and hypotheses (Ch 5, 11, 13)
@@ -396,10 +398,13 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 - Baseline results, mean over the 5 folds, all rows: PR-AUC random 0.0071, CVSS ranking 0.0147, logistic on structured features 0.0389, linear probability (AV x PR) 0.0131. ROC-AUC 0.50, 0.57, 0.80, 0.65. Precision at top 100 per month 0.0069, 0.0237, 0.0438, 0.0215. Recall at top 100 per month 0.051, 0.175, 0.322, 0.161. On the CNA-scored subset CVSS ranking reaches PR-AUC 0.0249 and ROC-AUC 0.753; logistic 0.0391 and 0.815. The structured logistic's strongest coefficients are vendor and CNA identity, nothing label-like.
 - Phase 3 open issues: (1) CV1 CNA-scored subset has only 40 exploited CVEs, so it is noisy. (2) The logistic uses balanced weights with C=1 and 557 features, so it is miscalibrated (Brier 0.17) and needs tuning in Phase 4. (3) Vendor aliases still unmerged: qnap vs qnap systems, adobe vs adobe systems incorporated. (4) pub_year is a numeric feature, so folds extrapolate the year trend. (5) The sensitivity run that keeps hindsight phrases is planned for Phase 5 (the featurizer already has a mask switch).
 - Phase 3 is pushed to origin main.
-- Phase 4 IN PROGRESS (paused for one decision). Done: sentence-level hindsight removal sharing the flag's rule (512 rows; declared_exploited 10.85% of positives vs 0.09% of negatives), 365-day vendor windows, leak detector, Phase 3 baselines rerun without year (logistic PR-AUC 0.0393 to 0.0377), Naive Bayes, lasso and ridge tuned.
-- Findings while checking: (1) the sentence embeddings used by MLP and random forest were built from raw descriptions, so they still held hindsight sentences; the random forest result was discarded and main-model embeddings are now re-encoded from masked text. (2) desc_len was computed on raw text, so flagged rows looked 220 characters longer; now computed on masked text. (3) 169 descriptions (154 in 2010 to 2024, 70 exploited) become empty after sentence removal, and lasso ranks those rows at the 96th to 98th percentile in every fold, so emptiness is a proxy.
-- Awaiting Arjun: how to handle descriptions that become empty (prepared option: fall back to removing only the phrases for those rows).
-- Next step: rerun all six models with the fixes, then leak checks, calibration and the frozen config.
+- Phase 4 done (2026-11-12, committed locally, not pushed). Six core models tuned on CV3 to CV5 and reported on all five folds (`notebooks/03_models.ipynb`, `reports/tables/phase4_results_all_models_*.csv`, `config/final_config.json`). Mean PR-AUC over 5 folds: ridge 0.0754, lasso 0.0707, XGBoost 0.0523, random forest 0.0481, MLP 0.0422, structured logistic 0.0377, Naive Bayes 0.0331, CVSS ranking 0.0147, linear probability 0.0131, random 0.0071. Ridge ROC-AUC 0.861, precision at top 100 per month 0.061, recall 0.446.
+- Finalists (decision 44): ridge (C=1), lasso (C=1) and XGBoost (depth 8, learning rate 0.05, 400 trees), all with Platt calibration. Mean Brier on CV3 to CV5 before and after Platt: lasso 0.0239 to 0.0048, ridge 0.0292 to 0.0048, XGBoost 0.0412 to 0.0049, against 0.0050 for a prevalence-only forecast. Calibrated probabilities are honest but barely sharper than the base rate.
+- Leaks found and fixed during Phase 4: (1) phrase-level mask left "Apple is ..." fragments (CV4 lasso 0.219 to 0.087 after sentence-level removal); (2) sentence embeddings were built from raw text; (3) desc_len used raw text; (4) a numeric year; (5) cumulative vendor counts drifted with time. Leak check on every text model now flags only the bigram "ios 12" in CV2 (9 of 12 validation documents exploited, training precision 3.8%), which is Apple back-porting exploited-bug fixes to old devices in 2021, not boilerplate. The 168 descriptions that sentence removal would empty now lose only the hindsight clause and rank below other exploited CVEs (0.65 vs 0.81 mean percentile), though only 14 such rows fall in validation years.
+- declared_exploited now fires on 504 rows: 189 of 1,751 positives (10.8%) and 315 of 364,182 negatives (0.09%).
+- Phase 4 open issues: (1) ridge and lasso use the same features, so the final test has two near-twins plus one non-linear model. (2) XGBoost depth 8 and random forest min_samples_leaf=1 sit on the edge of what was tried; both extensions were adopted by the 0.003 rule. (3) Calibrated Brier is only about 2 to 4 percent better than the base-rate forecast. (4) The MLP hung once when run in the same process as XGBoost; fixed by separate processes (decision 42).
+- Nothing from Phase 4 pushed yet.
+- Next step: Phase 5 (final test), after Arjun reviews Phase 4. Phase 5 must touch 2025 to 2026 exactly once using `config/final_config.json`.
 
 ## 14. Decision log
 
@@ -443,3 +448,9 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 | 36 | Vendor counts replaced by trailing 365-day windows: `vendor_cve_365d` (vendor CVEs published in the 365 days before, no labels) and `vendor_kev_365d` (vendor KEV entries added in the 365 days before, strictly before, excluding self), both log1p. Tests updated, including a CVE more than a year later | Per Arjun. Cumulative counts drifted with calendar time |
 | 37 | Lasso grid adds C=3 (C=10 only if C=3 wins; C=1 won). Ridge grid extended to C=1, 3, 10 after C=0.3 sat on the edge; ridge converges (159 of 300 iterations, no warnings) | Per Arjun |
 | 38 | desc_len computed on masked text; MLP and random forest use embeddings re-encoded from masked text (`embeddings_minilm_masked.npy`); raw-text embeddings only for the sensitivity run | Both were hindsight paths that the text mask did not reach |
+| 39 | Phrase fallback for descriptions that sentence removal would empty (168 rows after the word-boundary fix): remove only the hindsight clause, from the comma or connector before it to the clause end, taking "as" and trailing dates with it, leaving no dangling fragments. Condition checked after the rerun: these rows rank below other exploited CVEs (mean percentile 0.65 vs 0.81 for lasso), so their text is kept. Pattern rule now uses word boundaries ("in the wild" no longer matches "wildcard") | Per Arjun. Empty text was a proxy for the hindsight flag (96th to 98th percentile) |
+| 40 | Final ridge fits use tol=1e-4 and max_iter 1000; ridge grid extended to C=1, 3, 10 with a rule to extend further if 10 wins (C=1 won, so no further extension) | Per Arjun. The first ridge run chose the grid edge |
+| 41 | Edge extensions on CV3 to CV5, adopted only if mean PR-AUC rises by at least 0.003: random forest min_samples_leaf=1 (0.0571 to 0.0610, adopted); XGBoost depth 8 with 400 trees (0.0542 to 0.0597, adopted); depth 8 with 800 trees (0.0560) and depth 6 with 800 trees (0.0504) were worse | Per Arjun |
+| 42 | MLP hung (0 percent CPU, no result after 27 minutes) when run in the same process after the random forest and XGBoost. Cause not proven; consistent with two OpenMP runtimes in one process. Fix: each stage runs as its own process, MLP with OMP_NUM_THREADS=1 and torch.set_num_threads(1), training on MPS, xgboost imported lazily inside its runner (a test checks that importing the model code loads neither xgboost nor torch). A one-fold two-epoch smoke test finished in 4 seconds before the full run | Per Arjun |
+| 43 | MLP epoch audit: 0 of 14 fits stopped within 5 epochs (median 15.5 trained, median best epoch 10.5), so the revised patience and learning-rate tuning was not run; it is available as `--edge mlp --margin 0` | Per Arjun's condition (most fits stopped within 5 epochs) was not met |
+| 44 | Finalists for the test set: ridge C=1, lasso C=1 (kept for explainability) and XGBoost depth 8, learning rate 0.05, 400 trees. Platt calibration fit on pooled out-of-fold scores of CV1 to CV5 (validation years 2020 to 2024), applied to the final model trained on 2010 to 2024. All settings frozen in `config/final_config.json`; Phase 5 scores 2025 to 2026 once with no retuning | Best mean PR-AUC with a non-linear model for contrast. Isotonic lowers PR-AUC by creating ties |
