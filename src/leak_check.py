@@ -54,3 +54,33 @@ if __name__ == "__main__":
     for m in VOCAB:
         r = check(m)
         print(m, len(r), "flagged term-fold rows")
+
+
+def fallback_rank_check():
+    """Condition from decision 39: do the clause-fallback rows still rank above other exploited CVEs?
+
+    For each model and fold: mean score percentile (within the validation year) of fallback rows,
+    of fallback rows that are exploited, and of all other exploited rows.
+    """
+    import json
+    from src.cv import expanding_folds, load_static
+    from src.features import HIND_RE, mask_hindsight
+    d = load_static()
+    raw = pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["cve_id", "description"]) \
+        .set_index("cve_id").loc[d["cve_id"], "description"].reset_index(drop=True)
+    fb = (raw.str.contains(HIND_RE) & (mask_hindsight(raw, empty_fallback=False).str.strip() == "")).to_numpy()
+    y = d["y"].to_numpy()
+    tune = ROOT / "data" / "interim" / "tuning"
+    rows = []
+    for model in VOCAB:
+        best = json.loads((tune / model / "_best.json").read_text())["best_config"]
+        for name, tr, va in expanding_folds(d):
+            pct = pd.Series(np.load(tune / model / f"{best}__{name}.npy")).rank(pct=True).to_numpy()
+            f, yv = fb[va], y[va]
+            rows.append({"model": model, "fold": name, "fallback_rows": int(f.sum()), "fallback_exploited": int((f & (yv == 1)).sum()),
+                         "pctile_fallback": pct[f].mean() if f.any() else np.nan,
+                         "pctile_fallback_exploited": pct[f & (yv == 1)].mean() if (f & (yv == 1)).any() else np.nan,
+                         "pctile_other_exploited": pct[~f & (yv == 1)].mean()})
+    out = pd.DataFrame(rows)
+    out.to_csv(ROOT / "reports" / "tables" / "fallback_rows_rank_check.csv", index=False)
+    return out

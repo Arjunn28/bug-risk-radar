@@ -84,7 +84,7 @@ def run_ridge(fd, base, variants):
     X = sp.hstack([fd["S_tr"], fd["T_tr"]], format="csr")
     Xv = sp.hstack([fd["S_va"], fd["T_va"]], format="csr")
     m = LogisticRegression(l1_ratio=0.0, solver="lbfgs", C=base["C"], class_weight="balanced",
-                           tol=1e-3, max_iter=300, random_state=SEED).fit(X, fd["y_tr"])
+                           tol=1e-4, max_iter=1000, random_state=SEED).fit(X, fd["y_tr"])   # decision 40
     return [m.decision_function(Xv)]
 
 
@@ -127,6 +127,7 @@ def run_mlp(fd, base, variants):
     import torch
     import torch.nn as nn
     from src.cv import get_embeddings, load_static
+    torch.set_num_threads(1)                       # CPU ops single-threaded; training stays on MPS (decision 42)
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     dev = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -144,12 +145,13 @@ def run_mlp(fd, base, variants):
     net = nn.Sequential(nn.Linear(Xtr.shape[1], h), nn.ReLU(), nn.Dropout(p), nn.Linear(h, h // 4), nn.ReLU(),
                         nn.Dropout(p), nn.Linear(h // 4, 1)).to(dev)
     loss_fn = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(pos_w, device=dev))
-    opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
+    opt = torch.optim.AdamW(net.parameters(), lr=base.get("lr", 1e-3), weight_decay=1e-4)
     Xt, yt = torch.from_numpy(Xtr[inner]).to(dev), torch.from_numpy(ytr[inner]).to(dev)
     Xh, yh = torch.from_numpy(Xtr[hold]).to(dev), ytr[hold]
     g = torch.Generator().manual_seed(SEED)
-    best, bad, state = -1.0, 0, None
-    for epoch in range(40):
+    best, bad, state, best_ep = -1.0, 0, None, 0
+    min_epochs = base.get("min_epochs", 0)           # early stopping cannot trigger before this epoch
+    for epoch in range(base.get("epochs", 40)):    # "epochs" is only set by the smoke test
         net.train()
         perm = torch.randperm(len(Xt), generator=g)
         for i in range(0, len(perm), 1024):
@@ -161,11 +163,12 @@ def run_mlp(fd, base, variants):
         with torch.no_grad():
             ap = average_precision_score(yh, net(Xh).squeeze(1).cpu().numpy())
         if ap > best:
-            best, bad, state = ap, 0, copy.deepcopy(net.state_dict())
+            best, bad, state, best_ep = ap, 0, copy.deepcopy(net.state_dict()), epoch + 1
         else:
             bad += 1
-            if bad >= 5:
+            if epoch + 1 >= min_epochs and bad >= 5:
                 break
+    run_mlp.last = {"epochs_trained": epoch + 1, "best_epoch": best_ep, "best_holdout_pr_auc": float(best)}
     net.load_state_dict(state)
     net.eval()
     with torch.no_grad():
@@ -180,11 +183,22 @@ def _grid(key, values, **fixed):
 CORE = {
     "lasso": dict(run=run_lasso, jobs=3, groups=_grid("C", [0.01, 0.03, 0.1, 0.3, 1.0, 3.0]),
                   extend={"key": "C", "if_best": 3.0, "add": [10.0]}),   # C=10 only if C=3 wins
-    "ridge": dict(run=run_ridge, jobs=3, groups=_grid("C", [0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0])),
+    "ridge": dict(run=run_ridge, jobs=3, groups=_grid("C", [0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0]),
+                  extend={"key": "C", "if_best": 10.0, "add": [30.0, 100.0]}),
     "naive_bayes": dict(run=run_nb, jobs=3, groups=_grid("alpha", [0.01, 0.03, 0.1, 0.3, 1.0])),
     "random_forest": dict(run=run_rf, jobs=1, groups=_grid("min_samples_leaf", [3, 10, 30])),
     "xgboost": dict(run=run_xgb, jobs=1, groups=[
         ({"max_depth": d, "learning_rate": lr}, [{"n_estimators": 200}, {"n_estimators": 400}])
         for d in (4, 6) for lr in (0.05, 0.1)]),
     "mlp": dict(run=run_mlp, jobs=1, groups=[({"hidden": h, "dropout": p}, [{}]) for h in (128, 256) for p in (0.2, 0.5)]),
+}
+
+
+# decision 41: one edge extension on CV3 to CV5; adopted only if it beats the current choice by >= 0.003 mean PR-AUC
+EDGE_EXTENSIONS = {
+    "random_forest": [({"min_samples_leaf": 1}, [{}])],
+    "xgboost": [({"max_depth": 8, "learning_rate": 0.05}, [{"n_estimators": 400}, {"n_estimators": 800}]),
+                ({"max_depth": 6, "learning_rate": 0.05}, [{"n_estimators": 800}])],
+    # decision 43: revised MLP early stopping (patience 5, no stop before epoch 10) and a learning-rate grid
+    "mlp": [({"hidden": h, "dropout": p, "lr": lr, "min_epochs": 10}, [{}]) for h in (128, 256) for p in (0.2, 0.5) for lr in (1e-3, 3e-4)],
 }

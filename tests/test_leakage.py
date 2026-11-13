@@ -194,3 +194,24 @@ def test_empty_fallback_keeps_text_without_phrases():
     assert mask_hindsight(s, empty_fallback=False)[0] == ""
     out = mask_hindsight(s, empty_fallback=True)[0]
     assert out and "wild" not in out and "Bitcoin Core" in out
+
+
+def test_phrase_rule_needs_whole_words():
+    assert not pd.Series(["SQL injection in the wildcard query cases."]).str.contains(F.HIND_RE).any()
+    assert pd.Series(["Seen in the wild."]).str.contains(F.HIND_RE).all()
+
+
+def test_clause_fallback_examples():
+    a = 'Bug in IME, aka "Microsoft IME Elevation of Privilege Vulnerability," as exploited in the wild in 2014.'
+    b = "Crafted .eps document causes command execution, as exploited in the wild in (for example) April 2017."
+    out = mask_hindsight(pd.Series([a, b]), empty_fallback=True)
+    assert out[0] == 'Bug in IME, aka "Microsoft IME Elevation of Privilege Vulnerability".'
+    assert out[1] == "Crafted .eps document causes command execution."
+
+
+def test_importing_models_does_not_load_xgboost_or_torch():
+    """Decision 42: the MLP process must never load xgboost. Both are imported lazily inside their runners."""
+    import subprocess, sys
+    code = "import sys; import src.models, src.run_core; print('xgboost' in sys.modules, 'torch' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True).stdout.split()[-2:]
+    assert out == ["False", "False"]

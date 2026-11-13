@@ -27,8 +27,9 @@ STRICT_PATTERNS = [
 ]
 # past-tense or in-progress forms only; "can be exploited" and "could be exploited" are NOT masked
 PAST_PATTERN = r"(?:was|were|is being|are being|being) (?:actively )?exploited"
-STRICT_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS), re.I)
-HIND_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS + [PAST_PATTERN]), re.I)
+# word boundaries on both ends: "in the wild" must not match "in the wildcard"
+STRICT_RE = re.compile("|".join(rf"\b(?:{p})\b" for p in STRICT_PATTERNS), re.I)
+HIND_RE = re.compile("|".join(rf"\b(?:{p})\b" for p in STRICT_PATTERNS + [PAST_PATTERN]), re.I)
 
 # ---- manual vendor aliases: true duplicates only (same company or product line under another name)
 # Only pairs with a KEV entry in 2010 to 2024 are kept (2025 to 2026 labels must not shape features).
@@ -116,7 +117,40 @@ def _drop_hindsight_sentences(s):
     return " ".join(p for p in SENT_SPLIT.split(s) if not HIND_RE.search(p))
 
 
-EMPTY_FALLBACK = False  # awaiting Arjun: if True, a row that would become empty keeps its text with only the phrases removed
+EMPTY_FALLBACK = True  # decision 39: rows that sentence removal would empty lose only the hindsight clause
+CONNECTOR_RE = re.compile(r"\b(?:as|which|and|that|where|when)\b", re.I)
+
+
+def _drop_hindsight_clauses(s):
+    """Remove each clause holding a hindsight phrase: from the comma or connector before it to the next comma,
+    semicolon, closing bracket or sentence end. Takes the connector ("as") and trailing dates with it."""
+    for _ in range(10):
+        m = HIND_RE.search(s)
+        if not m:
+            break
+        left = max(s.rfind(c, 0, m.start()) for c in ",;(")
+        if left == -1:                                     # no punctuation before: cut from a nearby connector
+            cons = [c for c in CONNECTOR_RE.finditer(s, 0, m.start()) if m.start() - c.start() <= 40]
+            left = cons[-1].start() if cons else 0
+        right, depth = len(s), 0                           # next clause end, skipping brackets opened inside the clause
+        for j in range(m.end(), len(s)):
+            ch = s[j]
+            if ch == "(":
+                depth += 1
+            elif ch == ")" and depth:
+                depth -= 1
+            elif depth == 0 and (ch in ",;)" or (ch in ".!?" and (j + 1 == len(s) or s[j + 1].isspace()))):
+                right = j
+                break
+        if right < len(s) and s[right] == ")" and s[left:left + 1] == "(":
+            right += 1                                     # drop the whole bracketed aside
+        keep = s[left + 1] if s[left:left + 1] == "," and s[left + 1:left + 2] in ('"', "'", "\u201d") else ""
+        s = s[:left] + keep + " " + s[right:]              # keep a closing quote that sat after the comma
+    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r"\s+([,.;:)])(?=\s|$)", r"\1", s)        # close gaps before punctuation only at clause ends
+    s = re.sub(r",\s*([.;])", r"\1", s)
+    s = re.sub(r"^[\s,;:.]+", "", s).strip()
+    return s if re.search(r"[A-Za-z0-9]", s) else ""
 
 
 def mask_hindsight(texts, empty_fallback=None):
@@ -132,7 +166,7 @@ def mask_hindsight(texts, empty_fallback=None):
     out[flag] = s[flag].map(_drop_hindsight_sentences)
     if empty_fallback:
         gone = flag & (out.str.strip() == "")
-        out[gone] = s[gone].str.replace(HIND_RE, " ", regex=True).str.replace(r"\s+", " ", regex=True).str.strip()
+        out[gone] = s[gone].map(_drop_hindsight_clauses)
     return out
 
 

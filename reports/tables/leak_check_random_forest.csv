@@ -1,0 +1,2 @@
+model,vocabulary,fold,term,val_docs,val_exploited,val_precision,train_docs,train_exploited,train_precision
+random_forest,"tfidf (proxy, model uses PCA of embeddings)",CV2,ios 12,12,9,0.75,443,17,0.038
