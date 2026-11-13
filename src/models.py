@@ -70,12 +70,28 @@ from src.evaluate import logit
 SEED = 42
 
 
+def make_lasso(C):
+    return LogisticRegression(l1_ratio=1.0, solver="liblinear", C=C, class_weight="balanced",
+                              tol=1e-3, max_iter=200, random_state=SEED)
+
+
+def make_ridge(C):
+    return LogisticRegression(l1_ratio=0.0, solver="lbfgs", C=C, class_weight="balanced",
+                              tol=1e-4, max_iter=1000, random_state=SEED)   # decision 40
+
+
+def make_xgb(max_depth, learning_rate, n_estimators, y):
+    from xgboost import XGBClassifier                    # lazy: never loaded in the MLP process
+    return XGBClassifier(tree_method="hist", max_depth=max_depth, learning_rate=learning_rate,
+                         n_estimators=n_estimators, scale_pos_weight=float((y == 0).sum() / (y == 1).sum()),
+                         subsample=0.8, colsample_bytree=0.5, random_state=SEED, n_jobs=10)
+
+
 def run_lasso(fd, base, variants):
     """L1 logistic on structured features plus masked TF-IDF."""
     X = sp.hstack([fd["S_tr"], fd["T_tr"]], format="csr")
     Xv = sp.hstack([fd["S_va"], fd["T_va"]], format="csr")
-    m = LogisticRegression(l1_ratio=1.0, solver="liblinear", C=base["C"], class_weight="balanced",
-                           tol=1e-3, max_iter=200, random_state=SEED).fit(X, fd["y_tr"])
+    m = make_lasso(base["C"]).fit(X, fd["y_tr"])
     return [m.decision_function(Xv)]
 
 
@@ -83,8 +99,7 @@ def run_ridge(fd, base, variants):
     """L2 logistic on structured features plus masked TF-IDF."""
     X = sp.hstack([fd["S_tr"], fd["T_tr"]], format="csr")
     Xv = sp.hstack([fd["S_va"], fd["T_va"]], format="csr")
-    m = LogisticRegression(l1_ratio=0.0, solver="lbfgs", C=base["C"], class_weight="balanced",
-                           tol=1e-4, max_iter=1000, random_state=SEED).fit(X, fd["y_tr"])   # decision 40
+    m = make_ridge(base["C"]).fit(X, fd["y_tr"])
     return [m.decision_function(Xv)]
 
 
@@ -106,15 +121,12 @@ def run_rf(fd, base, variants):
 
 def run_xgb(fd, base, variants):
     """XGBoost on structured features plus the 5,000 most frequent TF-IDF terms (training-fold document frequency)."""
-    from xgboost import XGBClassifier
     top = fd["top5000"]
     X = sp.hstack([fd["S_tr"], fd["T_tr"][:, top]], format="csr").astype(np.float32)
     Xv = sp.hstack([fd["S_va"], fd["T_va"][:, top]], format="csr").astype(np.float32)
     y = fd["y_tr"]
     n_max = max(v["n_estimators"] for v in variants)
-    m = XGBClassifier(tree_method="hist", max_depth=base["max_depth"], learning_rate=base["learning_rate"],
-                      n_estimators=n_max, scale_pos_weight=float((y == 0).sum() / (y == 1).sum()),
-                      subsample=0.8, colsample_bytree=0.5, random_state=SEED, n_jobs=10).fit(X, y)
+    m = make_xgb(base["max_depth"], base["learning_rate"], n_max, y).fit(X, y)
     return [m.predict(Xv, output_margin=True, iteration_range=(0, v["n_estimators"])) for v in variants]
 
 
