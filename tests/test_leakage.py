@@ -228,3 +228,14 @@ def test_weighted_ap_matches_sklearn():
     assert abs(weighted_ap(y, s, w) - average_precision_score(y, s, sample_weight=w)) < 1e-12
     b = bootstrap_pr_auc(y, {"a": s, "b": -s}, n=50)
     assert b["a"].shape == (50,) and b["a"].mean() > b["b"].mean()
+
+
+def test_bootstrap_topk_point_matches_topk_per_month_without_resampling():
+    from src.evaluate import bootstrap_topk, topk_per_month
+    rng = np.random.default_rng(5)
+    n = 4000
+    df = pd.DataFrame({"y": (rng.random(n) < 0.05).astype(int), "pub_year": 2025, "pub_month": rng.integers(1, 7, n)})
+    s = rng.random(n) + df.y * 0.4
+    b = bootstrap_topk(df, {"s": s}, k=50, n=30)
+    p, r = topk_per_month(df, s.to_numpy(), 50)
+    assert abs(b["s"]["precision"].mean() - p) < 0.05 and abs(b["s"]["recall"].mean() - r) < 0.08

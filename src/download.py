@@ -52,10 +52,6 @@ def main():
     print("cutoff:", info)
 
 
-if __name__ == "__main__":
-    main()
-
-
 # ---------------------------------------------------------------------------
 # Phase 5 downloads: NVD 2010 to 2019 (H2 training years only) and EPSS daily files (benchmark only)
 # ---------------------------------------------------------------------------
@@ -94,3 +90,9 @@ def download_phase5():
                 epss_missing=missing, nvd_years_added="2010 to 2019")
     (RAW / "phase5_downloads.json").write_text(json.dumps(info, indent=2))
     print(info)
+
+
+if __name__ == "__main__":
+    # python -m src.download          Phase 1: cvelistV5, KEV and NVD 2020 to 2026 (writes the cutoff date once)
+    # python -m src.download phase5   Phase 5: NVD 2010 to 2019 and EPSS daily files (run on the cutoff day)
+    download_phase5() if sys.argv[1:] == ["phase5"] else main()

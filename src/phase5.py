@@ -546,6 +546,124 @@ def sensitivity_extra():
     print(share.to_string())
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis"):
     {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival,
      "nvd_history": nvd_history, "h2_fields": h2_fields, "sensitivity_extra": sensitivity_extra}[sys.argv[1]]()
+
+
+# ---------------------------------------------------------------- Phase 5 additions (decisions 58 to 60)
+def lasso_chart():
+    """Lasso slide chart: display filter only (training document frequency >= 50). The model is unchanged."""
+    import joblib
+    from src.final_test import load_full_static
+    fitted = joblib.load(ROOT / "data" / "interim" / "final_models.joblib")
+    fe = fitted["featurizer"]
+    sn, tn = fe.struct_.get_feature_names_out(), fe.tfidf_.get_feature_names_out()
+    d = load_full_static(mask=True)
+    train = d[d.pub_year <= 2024]
+    B = (fe.transform_text(train) > 0).tocsr()
+    docs = np.asarray(B.sum(axis=0)).ravel()
+    expl = np.asarray(B[np.flatnonzero(train.y.to_numpy() == 1)].sum(axis=0)).ravel()
+    co = fitted["lasso"].coef_[0][len(sn):]
+    t = pd.DataFrame({"term": tn, "coef": co, "train_docs": docs, "train_exploited": expl})
+    t["train_exploit_rate_pct"] = (100 * t.train_exploited / t.train_docs).round(2)
+    keep = t[(t.coef != 0) & (t.train_docs >= 50)]
+    pos, neg = keep[keep.coef > 0].nlargest(25, "coef"), keep[keep.coef < 0].nsmallest(15, "coef")
+    pd.concat([pos.assign(direction="raises risk"), neg.assign(direction="lowers risk")]).to_csv(TAB / "lasso_top_terms_df50.csv", index=False)
+    print(f"nonzero terms {(t.coef != 0).sum()}, with training docs >= 50: {len(keep)}")
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 8), gridspec_kw={"width_ratios": [25, 15]})
+    a1.barh(pos.term[::-1], pos.coef[::-1], color=BLUE); a1.set_title("Words that raise the score")
+    a2.barh(neg.term[::-1], neg.coef[::-1], color=GRAY); a2.set_title("Words that lower it")
+    for a in (a1, a2):
+        a.grid(axis="y", visible=False); a.set_xlabel("Lasso coefficient (TF-IDF, masked text)")
+    fig.suptitle("What the lasso model reads in a day-one description", x=0.02, ha="left", fontsize=16, fontweight="bold", y=1.0)
+    fig.text(0.02, 0.955, "Only words seen in at least 50 training descriptions are shown (display filter; the model is unchanged).",
+             fontsize=10, color=INK2)
+    fig.tight_layout(rect=(0, 0, 1, 0.95)); save(fig, "slide_lasso_words")
+    print(pos[["term", "coef", "train_docs", "train_exploited"]].round(2).to_string(index=False))
+    print(neg[["term", "coef", "train_docs", "train_exploited"]].round(2).to_string(index=False))
+
+
+def epss_compare():
+    """Secondary comparison (decision 59): ridge minus EPSS, paired bootstrap. EPSS uses post-publication information."""
+    from src.evaluate import bootstrap_topk
+    s = load_scores()
+    ms = methods(s)
+    y = s.y.to_numpy()
+    sc = {"ridge": ms["ridge"][0], "EPSS": ms["EPSS"][0]}
+    b = bootstrap_pr_auc(y, sc, n=1000, seed=42)
+    bt = bootstrap_topk(s, sc, k=100, n=1000, seed=42)
+    res = {"caveat": "Secondary comparison. EPSS is computed from information available after publication (earliest score on or after the "
+                     "publish day, median gap 1 day, 99.5% within 1 day), so it is not a strict day-one competitor.", "resamples": 1000, "seed": 42}
+    pr_r, pr_e = weighted_ap(y, sc["ridge"]), weighted_ap(y, sc["EPSS"])
+    d = b["ridge"] - b["EPSS"]; lo, hi = ci(d)
+    res["pr_auc"] = {"ridge": pr_r, "epss": pr_e, "diff": pr_r - pr_e, "ci_lo": lo, "ci_hi": hi}
+    for m_ in ("precision", "recall"):
+        p_r, r_r = topk_per_month(s, sc["ridge"], 100); p_e, r_e = topk_per_month(s, sc["EPSS"], 100)
+        pt = {"precision": (p_r, p_e), "recall": (r_r, r_e)}[m_]
+        dd = bt["ridge"][m_] - bt["EPSS"][m_]; lo, hi = ci(dd)
+        res[f"{m_}_top100_per_month"] = {"ridge": pt[0], "epss": pt[1], "diff": pt[0] - pt[1], "ci_lo": lo, "ci_hi": hi}
+    for name, win in [("2025 only", s.pub_year == 2025), ("2026 only", s.pub_year == 2026)]:
+        sub = s[win.to_numpy()].reset_index(drop=True); ys = sub.y.to_numpy(); m2 = methods(sub)
+        bb = bootstrap_pr_auc(ys, {"ridge": m2["ridge"][0], "EPSS": m2["EPSS"][0]}, n=1000, seed=42)
+        lo, hi = ci(bb["ridge"] - bb["EPSS"])
+        res[f"pr_auc_{name.split()[0]}"] = {"diff": weighted_ap(ys, m2["ridge"][0]) - weighted_ap(ys, m2["EPSS"][0]), "ci_lo": lo, "ci_hi": hi}
+    (TAB / "ridge_vs_epss_secondary.json").write_text(json.dumps(res, indent=2))
+    print(json.dumps(res, indent=1))
+
+
+def xgb_diagnosis():
+    """Why does XGBoost fall from PR-AUC 0.063 (2025) to 0.009 (2026)? Compare its top SHAP features across the two years."""
+    import joblib
+    import shap
+    from scipy.stats import ks_2samp
+    from src.final_test import load_full_static
+    fitted = joblib.load(ROOT / "data" / "interim" / "final_models.joblib")
+    fe, top = fitted["featurizer"], fitted["xgb_top5000"]
+    sn, tn = fe.struct_.get_feature_names_out(), fe.tfidf_.get_feature_names_out()
+    names = np.concatenate([sn, tn[top]])
+    d = load_full_static(mask=True)
+    te = d[d.pub_year >= 2025].reset_index(drop=True)
+    X = sp.hstack([fe.transform_struct(te), fe.transform_text(te)[:, top]], format="csr").astype(np.float32).tocsc()
+    imp = pd.read_csv(TAB / "xgboost_shap_importance.csv", index_col=0)
+    feats = list(imp.index[:10])
+    yr = te.pub_year.to_numpy()
+    rng = np.random.default_rng(42)
+    sample = {y_: rng.choice(np.flatnonzero(yr == y_), 8000, replace=False) for y_ in (2025, 2026)}
+    expl = shap.TreeExplainer(fitted["xgboost"])
+    sv = {y_: expl.shap_values(X[sample[y_]]) for y_ in sample}
+    rows = []
+    for f in feats:
+        j = int(np.flatnonzero(names == f)[0]); col = X[:, j].toarray().ravel()
+        a, b = col[yr == 2025], col[yr == 2026]
+        rows.append({"feature": f, "mean_2025": a.mean(), "mean_2026": b.mean(), "share_nonzero_2025": (a != 0).mean(), "share_nonzero_2026": (b != 0).mean(),
+                     "ks_statistic": ks_2samp(a, b).statistic, "mean_shap_2025": sv[2025][:, j].mean(), "mean_shap_2026": sv[2026][:, j].mean(),
+                     "mean_abs_shap_2025": np.abs(sv[2025][:, j]).mean(), "mean_abs_shap_2026": np.abs(sv[2026][:, j]).mean()})
+    tab = pd.DataFrame(rows); tab.to_csv(TAB / "xgb_2026_top_shap_features_by_year.csv", index=False)
+    pd.set_option("display.width", 220); print(tab.round(3).to_string(index=False))
+    margin = te["xgboost_raw"] if "xgboost_raw" in te else None
+    s = load_scores()
+    out = {}
+    for y_ in (2025, 2026):
+        g = s[s.pub_year == y_]
+        raw = g.xgboost_raw.to_numpy(); top500 = g.assign(r=raw).nlargest(500, "r")
+        out[y_] = {"mean_margin": float(raw.mean()), "share_with_cna_score": float(g.has_cna_score.mean()),
+                   "top500_exploited": int(top500.y.sum()), "top500_share_with_cna_score": float(top500.has_cna_score.mean()),
+                   "top500_median_cvss": float(top500.cvss_base_score.median()), "exploited_median_rank_pct": float((pd.Series(raw).rank(pct=True)[g.y.to_numpy() == 1]).median())}
+    full = load_full_static(mask=True)
+    for y_ in (2025, 2026):
+        g = full[full.pub_year == y_]
+        out[y_]["top_assigners"] = g.assigner.value_counts(normalize=True).head(6).round(3).to_dict()
+        out[y_]["median_n_versions"] = float(g.n_versions.median())
+        out[y_]["cvss_version_mix"] = g.cvss_version_f.value_counts(normalize=True).round(3).to_dict()
+    # assigners that dominate XGBoost's top 500 in 2026
+    g = s[s.pub_year == 2026].merge(full[["cve_id", "assigner"]], on="cve_id")
+    t5 = g.nlargest(500, "xgboost_raw")
+    out["top500_2026_assigners"] = t5.assigner.value_counts().head(6).to_dict()
+    out["top500_2026_exploited_by_assigner"] = t5.groupby("assigner").y.sum().loc[t5.assigner.value_counts().head(6).index].to_dict()
+    (TAB / "xgb_2026_diagnosis.json").write_text(json.dumps(out, indent=2, default=float))
+    print(json.dumps(out, indent=1, default=float))
+
+
+if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis"):
+    {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis}[sys.argv[1]]()

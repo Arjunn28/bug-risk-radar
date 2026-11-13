@@ -147,6 +147,7 @@ Rule: (a) analysis status at least 95 percent for both labels; (b) CVSS, CWE and
 - 0 means not known exploited, not never exploited.
 - cvelistV5 is a current snapshot, so descriptions and CNA fields may have been edited after publication.
 - NIST fields in today's NVD feed may have been updated after a CVE was exploited.
+- H3 Cox model: the vendor-history covariate (log of the vendor's KEV entries in the prior 365 days) violates the proportional hazards assumption (scaled Schoenfeld test p below 0.001 in both the 2022 onward fit and the 2022 to 2024 check). Its hazard ratio (1.14 per unit) is an average over time, not a constant effect. Local attack vector (p = 0.029) and high attack complexity (p = 0.014) also show mild non-proportionality. The log-rank test and Kaplan-Meier curves do not depend on this assumption.
 """
     (PROCESSED / "data_card.md").write_text(card)
     print(card)

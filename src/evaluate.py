@@ -106,3 +106,31 @@ def bootstrap_pr_auc(y, scores, n=1000, seed=42):
 def ci(values, level=0.95):
     a = (1 - level) / 2
     return float(np.quantile(values, a)), float(np.quantile(values, 1 - a))
+
+
+def bootstrap_topk(df, scores, k=100, n=1000, seed=42):
+    """Stratified paired bootstrap of precision and recall at the top k per calendar month.
+
+    Positives and negatives are resampled separately. Every method sees the same resamples and the same
+    tie-breaking key. Resampled duplicates can occupy several slots of a month's top k.
+    Returns {name: {"precision": array, "recall": array}}.
+    """
+    y = df["y"].to_numpy()
+    ym = (df["pub_year"].to_numpy() * 100 + df["pub_month"].to_numpy()).astype(int)
+    months = np.unique(ym)
+    mid = np.searchsorted(months, ym)
+    pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    tie = np.random.default_rng(seed + 1).random(len(df))
+    rng = np.random.default_rng(seed)
+    out = {name: {"precision": np.empty(n), "recall": np.empty(n)} for name in scores}
+    for b in range(n):
+        idx = np.r_[rng.choice(pos, len(pos)), rng.choice(neg, len(neg))]
+        m, yy = mid[idx], y[idx]
+        for name, sc in scores.items():
+            order = np.lexsort((tie[idx], -np.asarray(sc, dtype=float)[idx], m))
+            ms = m[order]
+            rank = np.arange(len(idx)) - np.searchsorted(ms, np.arange(len(months)))[ms]
+            sel = order[rank < k]
+            out[name]["precision"][b] = yy[sel].mean()
+            out[name]["recall"][b] = yy[sel].sum() / yy.sum()
+    return out

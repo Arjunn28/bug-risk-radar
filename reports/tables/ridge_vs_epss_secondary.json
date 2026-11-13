@@ -1,0 +1,36 @@
+{
+  "caveat": "Secondary comparison. EPSS is computed from information available after publication (earliest score on or after the publish day, median gap 1 day, 99.5% within 1 day), so it is not a strict day-one competitor.",
+  "resamples": 1000,
+  "seed": 42,
+  "pr_auc": {
+    "ridge": 0.04574515480625714,
+    "epss": 0.05755047630534642,
+    "diff": -0.011805321499089277,
+    "ci_lo": -0.03959424826637374,
+    "ci_hi": 0.013977699454323724
+  },
+  "precision_top100_per_month": {
+    "ridge": 0.06173913043478261,
+    "epss": 0.043478260869565216,
+    "diff": 0.018260869565217393,
+    "ci_lo": 0.006956521739130438,
+    "ci_hi": 0.028260869565217395
+  },
+  "recall_top100_per_month": {
+    "ridge": 0.34299516908212563,
+    "epss": 0.24154589371980675,
+    "diff": 0.10144927536231887,
+    "ci_lo": 0.03864734299516909,
+    "ci_hi": 0.1570048309178744
+  },
+  "pr_auc_2025": {
+    "diff": 0.014262070453148104,
+    "ci_lo": -0.027631762650748067,
+    "ci_hi": 0.05210351176321355
+  },
+  "pr_auc_2026": {
+    "diff": -0.02613830442972015,
+    "ci_lo": -0.07410221018381216,
+    "ci_hi": 0.012596861682402183
+  }
+}

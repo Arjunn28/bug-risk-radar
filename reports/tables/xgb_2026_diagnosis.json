@@ -1,0 +1,64 @@
+{
+  "2025": {
+    "mean_margin": -3.3104045236716035,
+    "share_with_cna_score": 0.7599584631360332,
+    "top500_exploited": 48,
+    "top500_share_with_cna_score": 0.808,
+    "top500_median_cvss": 7.8,
+    "exploited_median_rank_pct": 0.9626583592938733,
+    "top_assigners": {
+      "Patchstack": 0.146,
+      "VulDB": 0.123,
+      "Linux": 0.118,
+      "mitre": 0.108,
+      "Wordfence": 0.072,
+      "GitHub_M": 0.06
+    },
+    "median_n_versions": 1.0,
+    "cvss_version_mix": {
+      "3.1": 0.481,
+      "4.0": 0.258,
+      "missing": 0.24,
+      "3.0": 0.021
+    }
+  },
+  "2026": {
+    "mean_margin": -2.4123352315377766,
+    "share_with_cna_score": 0.7893302502271038,
+    "top500_exploited": 5,
+    "top500_share_with_cna_score": 0.374,
+    "top500_median_cvss": 9.8,
+    "exploited_median_rank_pct": 0.8762800396399373,
+    "top_assigners": {
+      "GitHub_M": 0.134,
+      "VulnCheck": 0.105,
+      "Linux": 0.085,
+      "VulDB": 0.066,
+      "microsoft": 0.057,
+      "Patchstack": 0.056
+    },
+    "median_n_versions": 1.0,
+    "cvss_version_mix": {
+      "3.1": 0.47,
+      "4.0": 0.313,
+      "missing": 0.211,
+      "3.0": 0.006
+    }
+  },
+  "top500_2026_assigners": {
+    "Chrome": 297,
+    "oracle": 133,
+    "microsoft": 19,
+    "apple": 15,
+    "VulnCheck": 10,
+    "fortinet": 6
+  },
+  "top500_2026_exploited_by_assigner": {
+    "Chrome": 2,
+    "oracle": 1,
+    "microsoft": 0,
+    "apple": 0,
+    "VulnCheck": 0,
+    "fortinet": 1
+  }
+}

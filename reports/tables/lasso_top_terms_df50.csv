@@ -1,0 +1,41 @@
+term,coef,train_docs,train_exploited,train_exploit_rate_pct,direction
+specifically the,26.593697902293545,98,5,5.1,raises risk
+roundcube,24.76607294192865,71,8,11.27,raises risk
+ios software,24.407937859119045,107,25,23.36,raises risk
+in takeover,24.056818823584088,556,16,2.88,raises risk
+flash player,22.823555078390264,1031,35,3.39,raises risk
+agile plm,22.597190412991157,82,2,2.44,raises risk
+20 005,21.10427216592731,249,2,0.8,raises risk
+allowed remote,20.0723109582439,1980,61,3.08,raises risk
+module to,19.99043407150284,79,5,6.33,raises risk
+pulse connect,19.806020007349403,75,9,12.0,raises risk
+zimbra,18.99853999056764,128,13,10.16,raises risk
+windows common,18.293014297498885,68,9,13.24,raises risk
+through uses,17.677671383971276,63,3,4.76,raises risk
+web content,17.67640616079162,449,31,6.9,raises risk
+and ipados,17.18335680537143,1398,62,4.43,raises risk
+2021 001,16.454890102961908,79,6,7.59,raises risk
+animation,16.354674880347144,52,3,5.77,raises risk
+think,16.189832449703303,72,2,2.78,raises risk
+code this,16.156188497364404,588,11,1.87,raises risk
+thunderbird 68,15.776854638483867,64,3,4.69,raises risk
+the firewall,15.668420888980938,120,6,5.0,raises risk
+zcs,15.578368870642771,62,11,17.74,raises risk
+p2 and,15.321042746093593,61,2,3.28,raises risk
+ldap server,15.258326316472218,79,2,2.53,raises risk
+data when,15.254727338631943,222,4,1.8,raises risk
+cross,-20.85917363762066,29455,18,0.06,lowers risk
+16 watchos,-19.756056807174605,90,0,0.0,lowers risk
+an app,-19.13364936138534,895,4,0.45,lowers risk
+xss,-15.008995943902024,21778,17,0.08,lowers risk
+75,-14.69813339960838,548,0,0.0,lowers risk
+denial,-14.662358047333795,27408,95,0.35,lowers risk
+users to,-14.533435818374011,14067,58,0.41,lowers risk
+an information,-13.75437721797612,1598,4,0.25,lowers risk
+issues were,-13.026910954215444,202,0,0.0,lowers risk
+aka internet,-12.46211516479589,636,14,2.2,lowers risk
+engines,-11.925371938590452,150,1,0.67,lowers risk
+when microsoft,-11.120273063328618,324,0,0.0,lowers risk
+2012 and,-10.930428057647886,209,1,0.48,lowers risk
+tvos,-10.689210583340635,1580,27,1.71,lowers risk
+edge,-10.586024798917752,1256,6,0.48,lowers risk
