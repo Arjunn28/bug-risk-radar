@@ -1,1 +1,149 @@
-"""features: filled in a later phase."""
+"""Features. Static features need no fitting. FoldFeaturizer fits only on the rows given to fit().
+
+Leakage rules in force: CNA container only, no references, no NIST fields, no adp, no EPSS.
+`declared_exploited` is for reporting only and is never a model input.
+"""
+import re
+
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+from sklearn.compose import ColumnTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+
+KEV_LAUNCH = pd.Timestamp("2021-11-03")  # vendor KEV history is zero for CVEs published before this
+
+# ---- hindsight phrases: wording that is usually written after exploitation is known
+STRICT_PATTERNS = [
+    r"in the wild",
+    r"actively (?:being )?(?:exploited|used|attacked)",
+    r"active exploitation",
+    r"aware of (?:an? |the |some |several |multiple )?(?:\w+ ){0,3}(?:reports?|attacks?|exploit\w*)",
+    r"(?:may|might|could) have been (?:actively )?exploited",
+    r"(?:has|have|had) been (?:actively )?exploited",
+    r"exploitation (?:was |has been |is |of this \w+ )?(?:detected|observed|reported|seen)",
+]
+BARE_PATTERN = r"exploited"  # also removes ordinary 'can be exploited' wording (conservative)
+STRICT_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS), re.I)
+HIND_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS + [BARE_PATTERN]), re.I)
+
+# ---- column groups used by the structured model
+NUM_LOG = ["n_vendors", "n_products", "n_versions", "desc_len", "vendor_prior_kev_count", "vendor_prior_cve_count"]
+NUM_STD = ["cvss_score_f", "pub_year"]
+BINARY = ["has_cna_score", "has_vendor", "flag_remote", "flag_unauth", "flag_arbitrary_code",
+          "flag_vpn", "flag_firewall", "flag_gateway"]
+CAT = ["assigner_f", "vendor_f", "cwe_first", "cvss_version_f", "cvss_av_f", "cvss_ac_f", "cvss_pr_f",
+       "cvss_ui_f", "cvss_s_f", "cvss_c_f", "cvss_i_f", "cvss_a_f", "pub_month_s"]
+STRUCT_COLS = NUM_LOG + NUM_STD + BINARY + CAT
+FORBIDDEN = {"y", "kev_date_added", "days_to_kev", "days_to_kev_raw", "kev_before_publish",
+             "declared_exploited", "declared_strict", "description"}
+
+
+def _day(s):
+    """Timezone-naive calendar day."""
+    return pd.to_datetime(s, utc=True).dt.tz_localize(None).dt.normalize()
+
+
+def vendor_history(vendor, pub_day, kev_day):
+    """Vendor history counts from dates only.
+
+    vendor: array of normalized vendor (None = missing). pub_day, kev_day: datetime64 days (NaT if not on KEV).
+    Returns (kev_count, cve_count):
+      kev_count = the vendor's KEV entries with kev_day strictly before this CVE's publish day, not counting itself.
+      cve_count = the vendor's CVEs published strictly before this CVE's publish day (no labels).
+    Missing vendor gives 0 and 0.
+    """
+    vendor = pd.Series(vendor).reset_index(drop=True)
+    pub = np.asarray(pub_day, dtype="datetime64[ns]")
+    kev = np.asarray(kev_day, dtype="datetime64[ns]")
+    kev_cnt = np.zeros(len(vendor), dtype=int)
+    cve_cnt = np.zeros(len(vendor), dtype=int)
+    has = vendor.notna().to_numpy()
+    sub = np.flatnonzero(has)
+    for _, loc in vendor.iloc[sub].groupby(vendor.iloc[sub], sort=False).indices.items():
+        rows = sub[loc]
+        p, k = pub[rows], kev[rows]
+        cve_cnt[rows] = np.searchsorted(np.sort(p), p, side="left")      # published strictly before
+        listed = ~np.isnat(k)
+        if listed.any():
+            c = np.searchsorted(np.sort(k[listed]), p, side="left")      # KEV days strictly before
+            own = listed & (k < p)                                       # do not count the CVE itself
+            kev_cnt[rows] = c - own
+    return kev_cnt, cve_cnt
+
+
+def mask_hindsight(texts):
+    """Blank out hindsight phrases (decision a)."""
+    return pd.Series(texts).str.replace(HIND_RE, " ", regex=True)
+
+
+def add_static_features(df, mask=True):
+    """Add engineered columns. mask=False keeps hindsight phrases (sensitivity run)."""
+    d = df.copy()
+    desc = d["description"]
+    d["declared_exploited"] = desc.str.contains(HIND_RE).astype(int)   # reporting only
+    d["declared_strict"] = desc.str.contains(STRICT_RE).astype(int)    # reporting only
+    d["text_main"] = desc.str.replace(HIND_RE, " ", regex=True) if mask else desc
+    low = d["text_main"].str.lower()
+    d["desc_len"] = desc.str.len()
+    d["flag_remote"] = low.str.contains(r"\bremote(?:ly)?\b").astype(int)
+    d["flag_unauth"] = low.str.contains(r"unauthenticated|without authentication|no authentication").astype(int)
+    d["flag_arbitrary_code"] = low.str.contains(r"arbitrary (?:code|commands?)").astype(int)
+    d["flag_vpn"] = low.str.contains(r"\bvpn\b").astype(int)
+    d["flag_firewall"] = low.str.contains("firewall").astype(int)
+    d["flag_gateway"] = low.str.contains("gateway").astype(int)
+
+    d["cvss_score_f"] = pd.to_numeric(d["cvss_base_score"], errors="coerce").fillna(0.0)  # flag below says it was missing
+    d["has_cna_score"] = pd.to_numeric(d["cvss_base_score"], errors="coerce").notna().astype(int)
+    for src, dst in [("cvss_version", "cvss_version_f"), ("cvss_av", "cvss_av_f"), ("cvss_ac", "cvss_ac_f"),
+                     ("cvss_pr", "cvss_pr_f"), ("cvss_ui", "cvss_ui_f"), ("cvss_s", "cvss_s_f"),
+                     ("cvss_c", "cvss_c_f"), ("cvss_i", "cvss_i_f"), ("cvss_a", "cvss_a_f")]:
+        d[dst] = d[src].fillna("missing").astype(str)
+    d["cwe_first"] = d["cna_cwe"].str.split("|").str[0].fillna("missing")
+    d["assigner_f"] = d["assigner"].fillna("missing")
+    d["vendor_f"] = d["vendor"].fillna("unknown")
+    d["has_vendor"] = d["vendor"].notna().astype(int)
+    d["pub_month_s"] = d["pub_month"].astype(int).astype(str)
+
+    d["pub_day"] = _day(d["date_published"])
+    kev_day = _day(d["kev_date_added"]) if "kev_date_added" in d else pd.Series(pd.NaT, index=d.index)
+    d["vendor_prior_kev_count"], d["vendor_prior_cve_count"] = vendor_history(
+        d["vendor"].to_numpy(), d["pub_day"].to_numpy(), kev_day.to_numpy())
+    return d
+
+
+def _struct_transformer():
+    log = Pipeline([("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")), ("scale", StandardScaler())])
+    return ColumnTransformer([
+        ("log", log, NUM_LOG),
+        ("std", StandardScaler(), NUM_STD),
+        ("bin", "passthrough", BINARY),
+        ("cat", OneHotEncoder(handle_unknown="ignore", min_frequency=30), CAT),
+    ], sparse_threshold=1.0)
+
+
+class FoldFeaturizer:
+    """Fits scaler, encoder and (optionally) TF-IDF on the rows given to fit() and nothing else."""
+
+    def __init__(self, use_text=False, tfidf_params=None):
+        assert not (set(STRUCT_COLS) & FORBIDDEN), "forbidden column in feature list"
+        self.use_text = use_text
+        self.tfidf_params = tfidf_params or dict(ngram_range=(1, 2), min_df=5, sublinear_tf=True, dtype=np.float32)
+
+    def fit(self, df):
+        self.fit_years_ = sorted(int(y) for y in df["pub_year"].unique())   # audit trail
+        self.struct_ = _struct_transformer().fit(df[STRUCT_COLS])
+        if self.use_text:
+            self.tfidf_ = TfidfVectorizer(**self.tfidf_params).fit(df["text_main"])
+        return self
+
+    def transform(self, df):
+        X = sp.csr_matrix(self.struct_.transform(df[STRUCT_COLS]))
+        if self.use_text:
+            X = sp.hstack([X, self.tfidf_.transform(df["text_main"])], format="csr")
+        return X
+
+    def fit_transform(self, df):
+        return self.fit(df).transform(df)

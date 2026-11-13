@@ -49,16 +49,16 @@ No `adp` columns exist: confirmed. Duplicate CVE IDs: 0.
 
 ## Near-duplicate groups
 Group key: assigner + publish day + normalized vendor + normalized product. Missing vendor or product forms its own group.
-Groups: 235,003. Largest group: 844 CVEs. Groups with more than one CVE: 27,342.
+Groups: 234,986. Largest group: 844 CVEs. Groups with more than one CVE: 27,347.
 
 Five largest groups:
 | group_id | size | assigner | vendor | product | day | positives |
 |---|---|---|---|---|---|---|
-| 226905 | 844 | Linux | linux | linux | 2026-08-15 | 0 |
-| 199777 | 731 | microsoft | microsoft | windows 10 version 1607 | 2026-10-13 | 0 |
-| 111729 | 706 | Linux | linux | linux | 2025-02-26 | 0 |
-| 232842 | 598 | Linux | linux | linux | 2026-09-17 | 0 |
-| 222013 | 542 | microsoft | microsoft | windows 10 version 1607 | 2026-09-08 | 1 |
+| 226890 | 844 | Linux | linux | linux | 2026-08-15 | 0 |
+| 199765 | 731 | microsoft | microsoft | windows 10 version 1607 | 2026-10-13 | 0 |
+| 111725 | 706 | Linux | linux | linux | 2025-02-26 | 0 |
+| 232826 | 598 | Linux | linux | linux | 2026-09-17 | 0 |
+| 221999 | 542 | microsoft | microsoft | windows 10 version 1607 | 2026-09-08 | 1 |
 
 ## Rule 3: updates after KEV listing (positives)
 - Updated after KEV dateAdded by CNA providerMetadata.dateUpdated: 639 of 1751

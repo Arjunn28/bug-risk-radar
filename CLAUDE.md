@@ -255,9 +255,9 @@ Output: `data/processed/cves.parquet` and a one-page `data/processed/data_card.m
 Output: EDA notebook and 4 to 6 candidate slide charts.
 
 ### Phase 3: Features and baselines (Ch 3, 4)
-- [ ] Feature pipeline: TF-IDF (unigrams and bigrams, min_df 5), structured CNA fields, engineered flags, past-only vendor history (no references)
-- [ ] Baselines: random, CVSS ranking, logistic on structured features, linear probability model with interaction
-- [ ] Expanding-window grouped CV harness and metric functions
+- [x] Feature pipeline: TF-IDF (unigrams and bigrams, min_df 5), structured CNA fields, engineered flags, past-only vendor history (no references)
+- [x] Baselines: random, CVSS ranking, logistic on structured features, linear probability model with interaction
+- [x] Expanding-window grouped CV harness and metric functions
 Output: `src/features.py`, `src/evaluate.py`, baseline results table.
 
 ### Phase 4: Model suite (Ch 4, 6, 7, 8, 9, 10)
@@ -389,9 +389,14 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 - Phase 2 done (2026-11-12, committed locally, not pushed). `notebooks/01_eda.ipynb` (kernel `bug-risk-radar`), 11 figures in `reports/figures/` (6 marked `slide_`, list in `SLIDE_CANDIDATES.md`), tables in `reports/tables/`, embeddings cached in `data/interim/` (all-MiniLM-L6-v2, 366k x 384). Feature-influencing analyses used 2010 to 2024 only: 220,911 rows, 1,337 positives (0.61%).
 - Phase 2 findings. Severity: exploit rate by CNA band is Low 0.09%, Medium 0.19%, High 0.77%, Critical 2.48%, no score 0.62%, so CVSS is a real baseline. Top vendors (at least 50 CVEs): sonicwall 8.5%, drupal 5.7%, zyxel 5.4%, ivanti 5.3%. Top CNA: Citrix 16.0%. Word tests: 411 of 9,910 words BH-significant at FDR 0.05 (311 enriched in exploited); top 20 all still significant at group level. K-means (k=24, silhouette only 0.034, so weak structure): top cluster 3.06% (5x average), bottom 0.03%.
 - Phase 2 caveats found. (1) Hindsight wording: the top words include wild, exploited, aware, actively, report and attacker, which look written after exploitation. (2) The KEV catalog launched 2021-11-03 and 291 of 1,751 positives were added that month, so time to KEV for older CVEs measures the launch. For CVEs published 2022 to 2024 (n=458 exploited) the median is 11.7 days, 47% within 7 days, 59% within 30, 89% within 365. (3) 35.3% of rows have no usable vendor (99.4% before 2017) and 599 positives are among them. (4) Vendor aliases such as microsoft and microsoft corporation are separate keys.
-- **OPEN DECISIONS for Arjun:** (a) H3 cohort: restrict survival to CVEs published from 2022 because of the KEV launch? (b) Hindsight words: mask them in the main text features or keep them and add a masked sensitivity run? (c) Vendor aliases: add legal-suffix stripping (inc, corp, corporation, ltd, co, se) to vendor normalization in Phase 3?
-- Nothing from Phase 2 pushed yet.
-- Next step: Phase 3 (features and baselines), after Arjun reviews Phase 2 and answers the open decisions.
+- Phase 2 open decisions are resolved (decisions 22 to 24).
+- Phase 2 is pushed to origin main.
+- Phase 3 done (2026-11-12, committed locally, not pushed). Code: `src/features.py` (hindsight masking, static features, vendor history, fold-safe `FoldFeaturizer`), `src/evaluate.py`, `src/cv.py` (5 expanding-window folds), `src/models.py` (4 baselines), `tests/test_leakage.py` (7 tests, mutation-checked: breaking the code makes them fail). Notebook `notebooks/02_baselines.ipynb`, tables in `reports/tables/baseline_cv_results_*.csv`.
+- declared_exploited shares (all years): 13.71% of positives vs 1.45% of negatives. Strict phrases only: 10.79% vs 0.13%. Bare word "exploited" only: 2.91% vs 1.31%. For 2010 to 2024: 14.88% vs 1.61%.
+- Baseline results, mean over the 5 folds, all rows: PR-AUC random 0.0071, CVSS ranking 0.0147, logistic on structured features 0.0389, linear probability (AV x PR) 0.0131. ROC-AUC 0.50, 0.57, 0.80, 0.65. Precision at top 100 per month 0.0069, 0.0237, 0.0438, 0.0215. Recall at top 100 per month 0.051, 0.175, 0.322, 0.161. On the CNA-scored subset CVSS ranking reaches PR-AUC 0.0249 and ROC-AUC 0.753; logistic 0.0391 and 0.815. The structured logistic's strongest coefficients are vendor and CNA identity, nothing label-like.
+- Phase 3 open issues: (1) CV1 CNA-scored subset has only 40 exploited CVEs, so it is noisy. (2) The logistic uses balanced weights with C=1 and 557 features, so it is miscalibrated (Brier 0.17) and needs tuning in Phase 4. (3) Vendor aliases still unmerged: qnap vs qnap systems, adobe vs adobe systems incorporated. (4) pub_year is a numeric feature, so folds extrapolate the year trend. (5) The sensitivity run that keeps hindsight phrases is planned for Phase 5 (the featurizer already has a mask switch).
+- Nothing from Phase 3 pushed yet.
+- Next step: Phase 4 (model suite), after Arjun reviews Phase 3.
 
 ## 14. Decision log
 
@@ -418,3 +423,12 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 | 19 | Feature-influencing EDA uses 2010 to 2024 only; year-level counts show all years | Keeps the 2025 to 2026 test set untouched |
 | 20 | Embeddings: all-MiniLM-L6-v2, normalized, float16 cache in `data/interim`, all rows | Uses no labels, so one pass is safe. Reused in Phases 3 to 5 |
 | 21 | Project-local Jupyter kernel `bug-risk-radar` registered inside `.venv` | The user-level `python3` kernel pointed to another project's venv (first EDA run used the wrong packages and was discarded) |
+| 22 | Hindsight masking: phrase-level regex (in the wild, actively exploited, active exploitation, aware of ... reports or attacks, may or has been exploited, exploitation detected, plus the bare word exploited) blanked before TF-IDF in the main model. Single words like report and aware are never masked. `declared_exploited` (any phrase matched) is for reporting only and the featurizer rejects it. A sensitivity run that keeps the phrases is planned for Phase 5. Bare "exploited" also removes ordinary "can be exploited" wording, which is the conservative choice. Shares: 13.71% of positives vs 1.45% of negatives | Descriptions edited after exploitation would otherwise leak the label |
+| 23 | H3 cohort is CVEs published 2022-01-01 onward. The Kaplan-Meier slide chart is remade on it, shown through 2024 so exploratory work leaves 2025 to 2026 untouched | The KEV catalog launched 2021-11-03 and 291 positives were added that month, so earlier CVEs measure the launch, not attacker speed |
+| 24 | Vendor normalization strips trailing legal words (inc, corp, corporation, ltd, llc, co, gmbh, se, software) for vendors only, never emptying a name. Distinct vendors 25,226 to 24,901; groups 234,986 | Merges microsoft and microsoft corporation. Aliases like qnap vs qnap systems remain |
+| 25 | TF-IDF (1 to 2 grams, min_df 5, sublinear), scalers and encoders are fit inside each fold on training years only (`FoldFeaturizer`); tests enforce it | Leakage rule for CV |
+| 26 | Vendor history: KEV count is the vendor's KEV entries listed strictly before the CVE's publish day, excluding the CVE itself, using the listed CVE's own CNA vendor. Prior CVE count uses no labels. Missing vendor maps to unknown with both counts 0 and a has_vendor flag. Both are time-causal, so using earlier rows of any year is allowed. KEV count is zero for CVEs published before 2021-11-03 (limitation) | Per Arjun. Uses only information available on the publish day |
+| 27 | CVSS baseline ranks by CNA base score with missing scores last; also reported on the subset with a CNA score. Ties in top-k are broken at random (seed 42); PR-AUC treats ties as one threshold | Fair handling of many tied scores |
+| 28 | Top 100 per month: take the 100 highest scores in each calendar month, pool the picks. Precision is picks that are exploited over picks; recall is picks that are exploited over all exploited CVEs in the validation year. Brier is reported only for probability outputs (blank for random and CVSS). Random is the mean of 20 draws | Defines the metric precisely |
+| 29 | Structured features keep a missing CNA score as 0 with an explicit has_cna_score flag, missing categories as "missing", and publication year as a numeric feature | Section 3 says keep missing plus a flag; year is listed as a day-one feature |
+| 30 | Tests live in `tests/` (pytest, `pytest.ini`) | Rule 6 of the Phase 3 brief |

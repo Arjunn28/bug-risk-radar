@@ -19,12 +19,25 @@ MISSING_NAMES = {"", "n a", "na", "none", "unknown", "unspecified", "not applica
 CVSS_KEYS = [("cvssV4_0", "4.0"), ("cvssV3_1", "3.1"), ("cvssV3_0", "3.0"), ("cvssV2_0", "2.0")]
 
 
-def norm(name):
-    """Lowercase, strip punctuation. Placeholder names become None."""
+LEGAL_SUFFIXES = {"inc", "corp", "corporation", "ltd", "llc", "co", "gmbh", "se", "software"}
+
+
+def norm(name, vendor=False):
+    """Lowercase, strip punctuation. Placeholder names become None.
+
+    For vendors, trailing legal words are also stripped (never emptying the name).
+    """
     if not isinstance(name, str):
         return None
     s = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", name.lower())).strip()
-    return None if s in MISSING_NAMES else s
+    if s in MISSING_NAMES:
+        return None
+    if vendor:
+        words = s.split()
+        while len(words) > 1 and words[-1] in LEGAL_SUFFIXES:
+            words.pop()
+        s = " ".join(words)
+    return s
 
 
 def parse_vector(vec):
@@ -85,12 +98,12 @@ def parse_affected(affected):
         v, p = a.get("vendor"), a.get("product")
         if first_v is None and first_p is None:
             first_v, first_p = v, p
-        vendors.append(norm(v))
-        products.append((norm(v), norm(p)))
+        vendors.append(norm(v, vendor=True))
+        products.append((norm(v, vendor=True), norm(p)))
         n_versions += len(a.get("versions") or [])
     return {
         "vendor_raw": first_v, "product_raw": first_p,
-        "vendor": norm(first_v), "product": norm(first_p),
+        "vendor": norm(first_v, vendor=True), "product": norm(first_p),
         "n_vendors": len({v for v in vendors if v}),
         "n_products": len({p for p in products if p[1]}),
         "n_versions": n_versions,
