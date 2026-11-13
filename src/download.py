@@ -54,3 +54,43 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 downloads: NVD 2010 to 2019 (H2 training years only) and EPSS daily files (benchmark only)
+# ---------------------------------------------------------------------------
+def download_phase5():
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timedelta
+    from urllib.error import HTTPError
+    info = {"downloaded_on": date.today().isoformat()}
+    with urlopen(Request(NVD_API, headers={"User-Agent": "bug-risk-radar-student-project"})) as r:
+        info["nvd_release_tag"] = json.load(r)["tag_name"]
+    for y in range(2010, 2020):
+        dest = RAW / "nvd" / f"CVE-{y}.json.xz"
+        if not dest.exists():
+            fetch(f"{NVD_BASE}/CVE-{y}.json.xz", dest)
+    epss_dir = RAW / "epss"
+    epss_dir.mkdir(parents=True, exist_ok=True)
+    cutoff = date.fromisoformat(json.loads((RAW / "cutoff.json").read_text())["cutoff_date"])
+    days = [date(2025, 1, 1) + timedelta(d) for d in range((cutoff - date(2025, 1, 1)).days + 1)]
+
+    def one(day):
+        dest = epss_dir / f"epss_scores-{day.isoformat()}.csv.gz"
+        if dest.exists():
+            return None
+        try:
+            req = Request(f"https://epss.cyentia.com/epss_scores-{day.isoformat()}.csv.gz",
+                          headers={"User-Agent": "bug-risk-radar-student-project"})
+            with urlopen(req) as r, open(dest, "wb") as f:
+                shutil.copyfileobj(r, f, 1024 * 1024)
+            return None
+        except HTTPError as e:
+            return f"{day.isoformat()}: HTTP {e.code}"
+
+    with ThreadPoolExecutor(8) as ex:
+        missing = [m for m in ex.map(one, days) if m]
+    info.update(epss_first_day=days[0].isoformat(), epss_last_day=days[-1].isoformat(), epss_days=len(days),
+                epss_missing=missing, nvd_years_added="2010 to 2019")
+    (RAW / "phase5_downloads.json").write_text(json.dumps(info, indent=2))
+    print(info)
