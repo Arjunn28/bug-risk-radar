@@ -178,8 +178,9 @@ def _grid(key, values, **fixed):
 
 # small grids; hyperparameters are chosen on CV3 to CV5 by mean PR-AUC
 CORE = {
-    "lasso": dict(run=run_lasso, jobs=3, groups=_grid("C", [0.01, 0.03, 0.1, 0.3, 1.0])),
-    "ridge": dict(run=run_ridge, jobs=3, groups=_grid("C", [0.003, 0.01, 0.03, 0.1, 0.3])),
+    "lasso": dict(run=run_lasso, jobs=3, groups=_grid("C", [0.01, 0.03, 0.1, 0.3, 1.0, 3.0]),
+                  extend={"key": "C", "if_best": 3.0, "add": [10.0]}),   # C=10 only if C=3 wins
+    "ridge": dict(run=run_ridge, jobs=3, groups=_grid("C", [0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0])),
     "naive_bayes": dict(run=run_nb, jobs=3, groups=_grid("alpha", [0.01, 0.03, 0.1, 0.3, 1.0])),
     "random_forest": dict(run=run_rf, jobs=1, groups=_grid("min_samples_leaf", [3, 10, 30])),
     "xgboost": dict(run=run_xgb, jobs=1, groups=[

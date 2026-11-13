@@ -21,8 +21,8 @@ STRICT_PATTERNS = [
     r"actively (?:being )?(?:exploited|used|attacked)",
     r"active exploitation",
     r"aware of (?:an? |the |some |several |multiple )?(?:\w+ ){0,3}(?:reports?|attacks?|exploit\w*)",
-    r"(?:may|might|could) have been (?:actively )?exploited",
-    r"(?:has|have|had) been (?:actively )?exploited",
+    r"may have been (?:actively )?exploited",          # "could/might have been" is hypothetical vendor boilerplate
+    r"(?<!could )(?<!might )(?<!would )(?<!should )(?:has|have|had) been (?:actively )?exploited",
     r"exploitation (?:was |has been |is |of this \w+ )?(?:detected|observed|reported|seen)",
 ]
 # past-tense or in-progress forms only; "can be exploited" and "could be exploited" are NOT masked
@@ -62,7 +62,7 @@ VENDOR_ALIASES = {
 }
 
 # ---- column groups used by the structured model
-NUM_LOG = ["n_vendors", "n_products", "n_versions", "desc_len", "vendor_prior_kev_count", "vendor_prior_cve_count"]
+NUM_LOG = ["n_vendors", "n_products", "n_versions", "desc_len", "vendor_kev_365d", "vendor_cve_365d"]
 NUM_STD = ["cvss_score_f"]  # no year column: validation and test years fall outside the training range
 BINARY = ["has_cna_score", "has_vendor", "flag_remote", "flag_unauth", "flag_arbitrary_code",
           "flag_vpn", "flag_firewall", "flag_gateway"]
@@ -78,37 +78,62 @@ def _day(s):
     return pd.to_datetime(s, utc=True).dt.tz_localize(None).dt.normalize()
 
 
-def vendor_history(vendor, pub_day, kev_day):
-    """Vendor history counts from dates only.
+def vendor_history(vendor, pub_day, kev_day, window_days=365):
+    """Trailing-window vendor counts from dates only.
 
     vendor: array of normalized vendor (None = missing). pub_day, kev_day: datetime64 days (NaT if not on KEV).
-    Returns (kev_count, cve_count):
-      kev_count = the vendor's KEV entries with kev_day strictly before this CVE's publish day, not counting itself.
-      cve_count = the vendor's CVEs published strictly before this CVE's publish day (no labels).
-    Missing vendor gives 0 and 0.
+    Returns (kev_count, cve_count) over the window [publish day - window_days, publish day):
+      kev_count = the vendor's KEV entries added in the window (strictly before the publish day), excluding the CVE itself.
+      cve_count = the vendor's CVEs published in the window (strictly before the publish day). No labels.
+    Missing vendor gives 0 and 0. kev_count is zero for CVEs published before the KEV launch (2021-11-03).
     """
     vendor = pd.Series(vendor).reset_index(drop=True)
     pub = np.asarray(pub_day, dtype="datetime64[ns]")
     kev = np.asarray(kev_day, dtype="datetime64[ns]")
+    lo_all = pub - np.timedelta64(window_days, "D")
     kev_cnt = np.zeros(len(vendor), dtype=int)
     cve_cnt = np.zeros(len(vendor), dtype=int)
     has = vendor.notna().to_numpy()
     sub = np.flatnonzero(has)
     for _, loc in vendor.iloc[sub].groupby(vendor.iloc[sub], sort=False).indices.items():
         rows = sub[loc]
-        p, k = pub[rows], kev[rows]
-        cve_cnt[rows] = np.searchsorted(np.sort(p), p, side="left")      # published strictly before
+        p, k, lo = pub[rows], kev[rows], lo_all[rows]
+        ps = np.sort(p)
+        cve_cnt[rows] = np.searchsorted(ps, p, side="left") - np.searchsorted(ps, lo, side="left")
         listed = ~np.isnat(k)
         if listed.any():
-            c = np.searchsorted(np.sort(k[listed]), p, side="left")      # KEV days strictly before
-            own = listed & (k < p)                                       # do not count the CVE itself
+            ks = np.sort(k[listed])
+            c = np.searchsorted(ks, p, side="left") - np.searchsorted(ks, lo, side="left")
+            own = listed & (k < p) & (k >= lo)                              # never count the CVE itself
             kev_cnt[rows] = c - own
     return kev_cnt, cve_cnt
 
 
-def mask_hindsight(texts):
-    """Blank out hindsight phrases (decision a)."""
-    return pd.Series(texts).str.replace(HIND_RE, " ", regex=True)
+SENT_SPLIT = re.compile(r"(?<=[.!?])\s+")
+
+
+def _drop_hindsight_sentences(s):
+    return " ".join(p for p in SENT_SPLIT.split(s) if not HIND_RE.search(p))
+
+
+EMPTY_FALLBACK = False  # awaiting Arjun: if True, a row that would become empty keeps its text with only the phrases removed
+
+
+def mask_hindsight(texts, empty_fallback=None):
+    """Remove every sentence that contains a hindsight phrase (decision 33).
+
+    Uses the same rule as declared_exploited and touches only rows where that rule fires.
+    With empty_fallback, a row whose whole text would be removed keeps its text minus the matched phrases.
+    """
+    empty_fallback = EMPTY_FALLBACK if empty_fallback is None else empty_fallback
+    s = pd.Series(texts)
+    flag = s.str.contains(HIND_RE)
+    out = s.copy()
+    out[flag] = s[flag].map(_drop_hindsight_sentences)
+    if empty_fallback:
+        gone = flag & (out.str.strip() == "")
+        out[gone] = s[gone].str.replace(HIND_RE, " ", regex=True).str.replace(r"\s+", " ", regex=True).str.strip()
+    return out
 
 
 def add_static_features(df, mask=True):
@@ -118,9 +143,9 @@ def add_static_features(df, mask=True):
     desc = d["description"]
     d["declared_exploited"] = desc.str.contains(HIND_RE).astype(int)   # reporting only
     d["declared_strict"] = desc.str.contains(STRICT_RE).astype(int)    # reporting only
-    d["text_main"] = desc.str.replace(HIND_RE, " ", regex=True) if mask else desc
+    d["text_main"] = mask_hindsight(desc).to_numpy() if mask else desc
     low = d["text_main"].str.lower()
-    d["desc_len"] = desc.str.len()
+    d["desc_len"] = d["text_main"].str.len()   # masked text: the removed sentence must not show through length
     d["flag_remote"] = low.str.contains(r"\bremote(?:ly)?\b").astype(int)
     d["flag_unauth"] = low.str.contains(r"unauthenticated|without authentication|no authentication").astype(int)
     d["flag_arbitrary_code"] = low.str.contains(r"arbitrary (?:code|commands?)").astype(int)
@@ -142,7 +167,7 @@ def add_static_features(df, mask=True):
 
     d["pub_day"] = _day(d["date_published"])
     kev_day = _day(d["kev_date_added"]) if "kev_date_added" in d else pd.Series(pd.NaT, index=d.index)
-    d["vendor_prior_kev_count"], d["vendor_prior_cve_count"] = vendor_history(
+    d["vendor_kev_365d"], d["vendor_cve_365d"] = vendor_history(
         d["vendor"].to_numpy(), d["pub_day"].to_numpy(), kev_day.to_numpy())
     return d
 

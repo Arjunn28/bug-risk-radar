@@ -108,6 +108,7 @@ def build_fold_cache(name):
         P_tr=pca.transform(E[tr]).astype(np.float32), P_va=pca.transform(E[va]).astype(np.float32),
         top5000=np.argsort(-doc_freq, kind="stable")[:5000],
         struct_names=fe.struct_.get_feature_names_out(), tfidf_terms=fe.tfidf_.get_feature_names_out(),
+        count_terms=cvz.get_feature_names_out(),
         fit_years=fe.fit_years_,
     )
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

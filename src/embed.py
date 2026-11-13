@@ -14,11 +14,35 @@ IDS = ROOT / "data" / "interim" / "embeddings_minilm_ids.parquet"
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
-def load_embeddings(df):
-    """Embeddings for the rows of df, looked up by cve_id (float32). Reads only the rows asked for."""
+MASKED = ROOT / "data" / "interim" / "embeddings_minilm_masked.npy"
+
+
+def load_embeddings(df, masked=True):
+    """Embeddings for the rows of df, looked up by cve_id (float32).
+
+    masked=True (main model): embeddings of the hindsight-masked text. masked=False: raw text (sensitivity run only).
+    """
     ids = pd.read_parquet(IDS)["cve_id"]
     pos = pd.Series(np.arange(len(ids)), index=ids.to_numpy()).loc[df["cve_id"].to_numpy()].to_numpy()
-    return np.load(CACHE, mmap_mode="r")[pos].astype(np.float32)
+    return np.load(MASKED if masked else CACHE, mmap_mode="r")[pos].astype(np.float32)
+
+
+def build_masked():
+    """Copy the raw cache and re-encode only the rows whose text the hindsight mask changes."""
+    import torch
+    from sentence_transformers import SentenceTransformer
+    from src.features import mask_hindsight
+    df = pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["cve_id", "description"])
+    ids = pd.read_parquet(IDS)["cve_id"].to_numpy()
+    assert (ids == df["cve_id"].to_numpy()).all()
+    masked = mask_hindsight(df["description"])
+    changed = np.flatnonzero((masked != df["description"]).to_numpy())
+    emb = np.load(CACHE).copy()
+    model = SentenceTransformer(MODEL, device="mps" if torch.backends.mps.is_available() else "cpu")
+    model.max_seq_length = 256
+    emb[changed] = model.encode(masked.iloc[changed].tolist(), batch_size=64, normalize_embeddings=True).astype(np.float16)
+    np.save(MASKED, emb)
+    print(f"re-encoded {len(changed)} masked rows; saved {MASKED.name}")
 
 
 def main():
@@ -41,4 +65,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    build_masked() if "--masked" in sys.argv else main()

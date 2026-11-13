@@ -55,7 +55,24 @@ def task(model, base, variants, fold):
 
 
 def configs(model):
-    return [(b, vs) for b, vs in CORE[model]["groups"]]
+    """Grid settings, plus any grid extension that has already been run."""
+    groups = [(b, vs) for b, vs in CORE[model]["groups"]]
+    ext = CORE[model].get("extend")
+    if ext:
+        for v in ext["add"]:
+            g = ({ext["key"]: v}, [{}])
+            if all(_paths(model, cid(*g[0:1], {}), f)[0].exists() for f in TUNE_FOLDS):
+                groups.append(g)
+    return groups
+
+
+def _select(model):
+    rows = []
+    for b, vs in configs(model):
+        for v in vs:
+            c = cid(b, v)
+            rows.append((np.mean([load_result(model, c, f)["all"]["pr_auc"] for f in TUNE_FOLDS]), c, b, v))
+    return sorted(rows, key=lambda r: -r[0])
 
 
 def load_result(model, c, fold):
@@ -68,13 +85,13 @@ def run_model(model):
     jobs = [(b, vs, f) for b, vs in configs(model) for f in TUNE_FOLDS]
     print(f"[{model}] tuning: {len(jobs)} fits on {TUNE_FOLDS}", flush=True)
     secs = Parallel(n_jobs=spec["jobs"], backend="loky")(delayed(task)(model, b, vs, f) for b, vs, f in jobs)
-    rows = []
-    for b, vs in configs(model):
-        for v in vs:
-            c = cid(b, v)
-            prs = [load_result(model, c, f)["all"]["pr_auc"] for f in TUNE_FOLDS]
-            rows.append((np.mean(prs), c, b, v))
-    rows.sort(key=lambda r: -r[0])
+    rows = _select(model)
+    ext = spec.get("extend")
+    if ext and rows[0][2].get(ext["key"]) == ext["if_best"]:          # best sits on the grid edge: extend once
+        print(f"[{model}] best is at the grid edge ({ext['key']}={ext['if_best']}), adding {ext['add']}", flush=True)
+        extra = [({ext["key"]: v}, [{}], f) for v in ext["add"] for f in TUNE_FOLDS]
+        secs += Parallel(n_jobs=spec["jobs"], backend="loky")(delayed(task)(model, b, vs, f) for b, vs, f in extra)
+        rows = _select(model)
     best_pr, best_c, best_b, best_v = rows[0]
     print(f"[{model}] best {best_c} mean PR-AUC on CV3 to CV5 = {best_pr:.4f}", flush=True)
     Parallel(n_jobs=spec["jobs"], backend="loky")(

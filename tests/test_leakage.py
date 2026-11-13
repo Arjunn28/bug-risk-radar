@@ -71,20 +71,20 @@ def test_harness_fits_only_on_training_years(monkeypatch):
 
 def test_vendor_history_hand_computed():
     day = pd.to_datetime
-    pub = day(["2022-01-10", "2022-02-01", "2022-02-04", "2022-02-05", "2022-03-01", "2022-06-01", "2022-04-01"])
-    kev = day([None, "2022-02-05", None, None, None, "2022-05-01", None])   # B listed 02-05, F listed before its own publish
-    vendor = np.array(["acme"] * 6 + [None], dtype=object)                  # last row has no vendor
+    pub = day(["2022-01-10", "2022-02-01", "2022-02-04", "2022-02-05", "2022-03-01", "2022-06-01", "2022-04-01", "2023-07-01"])
+    kev = day([None, "2022-02-05", None, None, None, "2022-05-01", None, None])  # B listed 02-05, F listed before its own publish
+    vendor = np.array(["acme"] * 6 + [None, "acme"], dtype=object)            # row 7 has no vendor; H is > 365 days later
     kev_cnt, cve_cnt = vendor_history(vendor, pub.to_numpy(), kev.to_numpy())
-    # rows: A, B, E, D, C, F, missing-vendor
-    assert kev_cnt.tolist() == [0, 0, 0, 0, 1, 1, 0]   # same-day KEV (D) and later KEV not counted; F does not count itself
-    assert cve_cnt.tolist() == [0, 1, 2, 3, 4, 5, 0]   # earlier CVEs of the vendor, no labels
+    # rows: A, B, E, D, C, F, missing-vendor, H
+    assert kev_cnt.tolist() == [0, 0, 0, 0, 1, 1, 0, 0]   # same-day and later KEV not counted; F not itself; H outside window
+    assert cve_cnt.tolist() == [0, 1, 2, 3, 4, 5, 0, 0]   # vendor CVEs in the 365 days before, no labels; H window is empty
 
 
 def test_vendor_history_never_counts_kev_on_or_after_publish_random():
     rng = np.random.default_rng(1)
     n = 400
     vendor = rng.choice(["a", "b", "c", None], n)
-    pub = pd.Timestamp("2022-01-01") + pd.to_timedelta(rng.integers(0, 120, n), unit="D")
+    pub = pd.Timestamp("2022-01-01") + pd.to_timedelta(rng.integers(0, 900, n), unit="D")   # spans more than the window
     kev = pd.Series(pub + pd.to_timedelta(rng.integers(-30, 30, n), unit="D"))
     kev[rng.random(n) < 0.6] = pd.NaT
     kc, _ = vendor_history(vendor, pub.to_numpy(), kev.to_numpy())
@@ -92,7 +92,9 @@ def test_vendor_history_never_counts_kev_on_or_after_publish_random():
         if vendor[i] is None:
             assert kc[i] == 0
             continue
-        same = (vendor == vendor[i]) & kev.notna().to_numpy() & (kev.to_numpy() < pub[i].to_datetime64())
+        p_i = pub[i].to_datetime64()
+        same = ((vendor == vendor[i]) & kev.notna().to_numpy() & (kev.to_numpy() < p_i)
+                & (kev.to_numpy() >= p_i - np.timedelta64(365, "D")))
         same[i] = False                                  # never the CVE itself
         assert kc[i] == same.sum()
 
@@ -106,7 +108,7 @@ def test_vendor_history_real_data():
     rng = np.random.default_rng(2)
     v, p, k = d["vendor"].to_numpy(), pub.to_numpy(), kev.to_numpy()
     for i in rng.choice(np.flatnonzero(d["vendor"].notna().to_numpy()), 500, replace=False):
-        m = (v == v[i]) & ~np.isnat(k) & (k < p[i])
+        m = (v == v[i]) & ~np.isnat(k) & (k < p[i]) & (k >= p[i] - np.timedelta64(365, "D"))
         m[i] = False
         assert kc[i] == m.sum()
 
@@ -157,3 +159,38 @@ def test_vendor_aliases_do_not_chain_and_merge():
 def test_no_year_column_is_a_feature():
     """Year is for splitting only. pub_month_s (seasonality) is allowed."""
     assert not [c for c in STRUCT_COLS if "year" in c.lower()]
+
+
+def test_sentence_removal_matches_flag_exactly():
+    s = pd.Series([
+        "Use after free in WebKit. Apple is aware of a report that this issue may have been exploited. Fixed in iOS 17.",
+        "Some bugs showed memory corruption and with enough effort some of these could have been exploited to run code.",
+        "A crafted file causes a crash.",
+        "The flaw has been exploited in the wild by botnets. Upgrade to 2.1.",
+    ])
+    out = mask_hindsight(s)
+    flagged = s.str.contains(F.HIND_RE)
+    assert flagged.tolist() == [True, False, False, True]          # hypothetical "could have been" is not flagged
+    assert ((out != s) == flagged).all()                           # only flagged rows change
+    assert not out.str.contains(F.HIND_RE).any()                   # nothing hindsight survives
+    assert out[0] == "Use after free in WebKit. Fixed in iOS 17."  # the whole Apple sentence goes, no "Apple is" remnant
+    assert out[3] == "Upgrade to 2.1."
+
+
+def test_desc_len_uses_masked_text():
+    import inspect
+    assert 'd["text_main"].str.len()' in inspect.getsource(F.add_static_features)
+
+
+def test_main_model_embeddings_are_masked():
+    import inspect
+    from src import cv
+    assert "load_embeddings(load_static())" in inspect.getsource(cv.get_embeddings)       # default masked=True
+    assert inspect.signature(__import__("src.embed", fromlist=["x"]).load_embeddings).parameters["masked"].default is True
+
+
+def test_empty_fallback_keeps_text_without_phrases():
+    s = pd.Series(["Bitcoin Core before 24.1 is slow, as exploited in the wild in May 2020."])
+    assert mask_hindsight(s, empty_fallback=False)[0] == ""
+    out = mask_hindsight(s, empty_fallback=True)[0]
+    assert out and "wild" not in out and "Bitcoin Core" in out
