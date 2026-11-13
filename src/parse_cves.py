@@ -19,7 +19,8 @@ MISSING_NAMES = {"", "n a", "na", "none", "unknown", "unspecified", "not applica
 CVSS_KEYS = [("cvssV4_0", "4.0"), ("cvssV3_1", "3.1"), ("cvssV3_0", "3.0"), ("cvssV2_0", "2.0")]
 
 
-LEGAL_SUFFIXES = {"inc", "corp", "corporation", "ltd", "llc", "co", "gmbh", "se", "software"}
+LEGAL_SUFFIXES = {"inc", "corp", "corporation", "ltd", "llc", "co", "gmbh", "se", "software",
+                  "systems", "incorporated", "technologies", "technology", "international"}
 
 
 def norm(name, vendor=False):

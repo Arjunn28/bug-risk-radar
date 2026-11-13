@@ -23,8 +23,8 @@
   "positives_updated_after_kev_record": 1751,
   "n_rows": 365933,
   "n_positives": 1751,
-  "n_groups": 234986,
+  "n_groups": 234983,
   "largest_group_size": 844,
-  "groups_with_more_than_one_cve": 27347,
+  "groups_with_more_than_one_cve": 27346,
   "kev_kept": 1751
 }

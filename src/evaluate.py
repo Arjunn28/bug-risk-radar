@@ -1,5 +1,7 @@
 """Metrics. Primary: PR-AUC. Bootstrap and BH tests are added in Phase 5."""
 import numpy as np
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 
 
@@ -22,7 +24,7 @@ def topk_per_month(df, score, k=100, seed=42):
     return tp / picked, tp / max(int(y.sum()), 1)
 
 
-def fold_metrics(val, score, k=100, brier=True):
+def fold_metrics(val, score, k=100, brier=True, prob=None):
     y = val["y"].to_numpy()
     if y.sum() == 0 or y.sum() == len(y):  # metric undefined without both classes
         return {"n_val": len(val), "n_pos": int(y.sum()), "pr_auc": np.nan, "roc_auc": np.nan,
@@ -33,5 +35,26 @@ def fold_metrics(val, score, k=100, brier=True):
         "pr_auc": average_precision_score(y, score),
         "roc_auc": roc_auc_score(y, score),
         "prec_top100pm": p, "rec_top100pm": r,
-        "brier": brier_score_loss(y, np.clip(score, 0, 1)) if brier else np.nan,
+        "brier": brier_score_loss(y, np.clip(score if prob is None else prob, 0, 1)) if brier else np.nan,
     }
+
+
+def sigmoid(z):
+    return 1.0 / (1.0 + np.exp(-np.clip(z, -30, 30)))
+
+
+def logit(p, eps=1e-6):
+    p = np.clip(p, eps, 1 - eps)
+    return np.log(p / (1 - p))
+
+
+def fit_platt(score, y):
+    """Platt scaling: logistic regression on the score. Returns a function score -> probability."""
+    m = LogisticRegression(C=1e6, max_iter=1000).fit(np.asarray(score).reshape(-1, 1), y)
+    return lambda s: m.predict_proba(np.asarray(s).reshape(-1, 1))[:, 1]
+
+
+def fit_isotonic(score, y):
+    """Isotonic calibration. Returns a function score -> probability."""
+    m = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0).fit(score, y)
+    return m.predict

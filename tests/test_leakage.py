@@ -127,6 +127,33 @@ def test_masking_phrases_and_flag():
     assert s.str.contains(F.HIND_RE).tolist() == [True, True, True, False, False]
 
 
+def test_generic_exploited_wording_is_not_masked():
+    keep = pd.Series(["An attacker can be exploited remotely.", "This could be exploited by a local user.",
+                      "Successful exploitation may allow code execution."])
+    assert not keep.str.contains(F.HIND_RE).any()
+    assert (mask_hindsight(keep) == keep).all()
+    hit = pd.Series(["The flaw was exploited by attackers.", "The bug is being exploited.", "It is actively exploited.",
+                     "Reports of exploited in the wild.", "Devices have been exploited."])
+    assert hit.str.contains(F.HIND_RE).all()
+    assert not mask_hindsight(hit).str.contains("exploited", case=False).any()
+
+
 def test_labels_and_hindsight_flag_never_features():
     assert not (set(STRUCT_COLS) & FORBIDDEN)
     assert "declared_exploited" not in STRUCT_COLS
+
+
+def test_vendor_aliases_do_not_chain_and_merge():
+    assert not (set(F.VENDOR_ALIASES) & set(F.VENDOR_ALIASES.values()))      # no alias points to another alias
+    d = synthetic().head(3).assign(vendor=["apache", "apache software foundation", None], description="x",
+                                   cvss_base_score=np.nan, cna_cwe=None, assigner="a", cvss_version=None, cvss_av=None,
+                                   cvss_ac=None, cvss_pr=None, cvss_ui=None, cvss_s=None, cvss_c=None, cvss_i=None,
+                                   cvss_a=None, date_published=pd.Timestamp("2022-01-01", tz="UTC"),
+                                   kev_date_added=pd.NaT)
+    out = F.add_static_features(d.drop(columns=[c for c in ["has_cna_score", "cvss_score_f"] if c in d]))
+    assert out["vendor"].tolist()[:2] == ["apache software foundation"] * 2
+
+
+def test_no_year_column_is_a_feature():
+    """Year is for splitting only. pub_month_s (seasonality) is allowed."""
+    assert not [c for c in STRUCT_COLS if "year" in c.lower()]

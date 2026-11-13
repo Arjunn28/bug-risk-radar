@@ -14,12 +14,11 @@ IDS = ROOT / "data" / "interim" / "embeddings_minilm_ids.parquet"
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
-def load_embeddings(df=None):
-    """Return the cached matrix (float32). Checks the row order against cves.parquet."""
-    df = df if df is not None else pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["cve_id"])
-    ids = pd.read_parquet(IDS)["cve_id"].to_numpy()
-    assert (ids == df["cve_id"].to_numpy()).all(), "embedding rows do not match cves.parquet"
-    return np.load(CACHE).astype(np.float32)
+def load_embeddings(df):
+    """Embeddings for the rows of df, looked up by cve_id (float32). Reads only the rows asked for."""
+    ids = pd.read_parquet(IDS)["cve_id"]
+    pos = pd.Series(np.arange(len(ids)), index=ids.to_numpy()).loc[df["cve_id"].to_numpy()].to_numpy()
+    return np.load(CACHE, mmap_mode="r")[pos].astype(np.float32)
 
 
 def main():

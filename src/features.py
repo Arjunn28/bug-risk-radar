@@ -17,7 +17,7 @@ KEV_LAUNCH = pd.Timestamp("2021-11-03")  # vendor KEV history is zero for CVEs p
 
 # ---- hindsight phrases: wording that is usually written after exploitation is known
 STRICT_PATTERNS = [
-    r"in the wild",
+    r"(?:(?:actively )?exploited )?in the wild",
     r"actively (?:being )?(?:exploited|used|attacked)",
     r"active exploitation",
     r"aware of (?:an? |the |some |several |multiple )?(?:\w+ ){0,3}(?:reports?|attacks?|exploit\w*)",
@@ -25,13 +25,45 @@ STRICT_PATTERNS = [
     r"(?:has|have|had) been (?:actively )?exploited",
     r"exploitation (?:was |has been |is |of this \w+ )?(?:detected|observed|reported|seen)",
 ]
-BARE_PATTERN = r"exploited"  # also removes ordinary 'can be exploited' wording (conservative)
+# past-tense or in-progress forms only; "can be exploited" and "could be exploited" are NOT masked
+PAST_PATTERN = r"(?:was|were|is being|are being|being) (?:actively )?exploited"
 STRICT_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS), re.I)
-HIND_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS + [BARE_PATTERN]), re.I)
+HIND_RE = re.compile("|".join(f"(?:{p})" for p in STRICT_PATTERNS + [PAST_PATTERN]), re.I)
+
+# ---- manual vendor aliases: true duplicates only (same company or product line under another name)
+# Only pairs with a KEV entry in 2010 to 2024 are kept (2025 to 2026 labels must not shape features).
+# Applied when features are built; cves.parquet and the group keys keep the parsed vendor.
+VENDOR_ALIASES = {
+    "apache": "apache software foundation", "apache http server project": "apache software foundation",
+    "samsung": "samsung mobile", "samsung electronics": "samsung mobile",
+    "linux kernel": "linux", "the linux kernel organization": "linux", "the linux foundation": "linux foundation",
+    "palo alto": "palo alto networks", "zyxel networks": "zyxel",
+    "solarwinds platform command injection vulnerability": "solarwinds",
+    "vmware by broadcom": "vmware", "vmware tanzu": "vmware",
+    "spring by pivotal": "spring by vmware", "spring by vmware tanzu": "spring by vmware",
+    "sap successfactors": "sap", "citrix netscaler": "citrix", "citrix session recording": "citrix",
+    "juniper": "juniper networks", "progress software coproration": "progress", "papercut mf ng": "papercut",
+    "f5 networks": "f5", 
+    "php": "php group", "drupal org": "drupal", "drupal core": "drupal", 
+    "jenkins": "jenkins project", "jenkins credentials binding plugin": "jenkins project",
+    "d link japan k k": "d link", "barracuda": "barracuda networks", "versa networks": "versa",
+    "tp link system": "tp link", "tp link corporation limited": "tp link",
+    "red hat bootloader team": "red hat", "red hat satellite 6": "red hat",
+    "grafana labs": "grafana", "grafana cold storage": "grafana", "grafana plugin sdk go": "grafana",
+    "dell emc": "dell", "asus japan": "asus", 
+    "symantec a division of broadcom": "symantec", 
+    "mcafee lcc": "mcafee", "kingsoft japan": "kingsoft", 
+    "joomla": "joomla project", 
+    "fatpipe networks": "fatpipe",
+    "delta industrial automation": "delta electronics", "debian gnu linux": "debian",
+    "crestron electronics": "crestron", "check point zonealarm": "check point",
+    
+    "cisco ai defense": "cisco",
+}
 
 # ---- column groups used by the structured model
 NUM_LOG = ["n_vendors", "n_products", "n_versions", "desc_len", "vendor_prior_kev_count", "vendor_prior_cve_count"]
-NUM_STD = ["cvss_score_f", "pub_year"]
+NUM_STD = ["cvss_score_f"]  # no year column: validation and test years fall outside the training range
 BINARY = ["has_cna_score", "has_vendor", "flag_remote", "flag_unauth", "flag_arbitrary_code",
           "flag_vpn", "flag_firewall", "flag_gateway"]
 CAT = ["assigner_f", "vendor_f", "cwe_first", "cvss_version_f", "cvss_av_f", "cvss_ac_f", "cvss_pr_f",
@@ -82,6 +114,7 @@ def mask_hindsight(texts):
 def add_static_features(df, mask=True):
     """Add engineered columns. mask=False keeps hindsight phrases (sensitivity run)."""
     d = df.copy()
+    d["vendor"] = d["vendor"].replace(VENDOR_ALIASES)
     desc = d["description"]
     d["declared_exploited"] = desc.str.contains(HIND_RE).astype(int)   # reporting only
     d["declared_strict"] = desc.str.contains(STRICT_RE).astype(int)    # reporting only
@@ -139,10 +172,16 @@ class FoldFeaturizer:
             self.tfidf_ = TfidfVectorizer(**self.tfidf_params).fit(df["text_main"])
         return self
 
+    def transform_struct(self, df):
+        return sp.csr_matrix(self.struct_.transform(df[STRUCT_COLS]))
+
+    def transform_text(self, df):
+        return self.tfidf_.transform(df["text_main"])
+
     def transform(self, df):
-        X = sp.csr_matrix(self.struct_.transform(df[STRUCT_COLS]))
+        X = self.transform_struct(df)
         if self.use_text:
-            X = sp.hstack([X, self.tfidf_.transform(df["text_main"])], format="csr")
+            X = sp.hstack([X, self.transform_text(df)], format="csr")
         return X
 
     def fit_transform(self, df):
