@@ -53,6 +53,12 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+To run the notebooks with this environment, register a kernel (it lives inside `.venv`):
+
+```bash
+python -m ipykernel install --prefix .venv --name bug-risk-radar --display-name "Bug Risk Radar (.venv)"
+```
+
 On a Mac, XGBoost also needs the OpenMP library:
 
 ```bash
@@ -76,4 +82,4 @@ Random seed is 42 everywhere.
 
 ## Status
 
-Phase 0 (setup) complete. Next: Phase 1 (data acquisition and labeling).
+Phases 0 to 2 complete (setup, data, exploratory analysis). Next: Phase 3 (features and baselines).

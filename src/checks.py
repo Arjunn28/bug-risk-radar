@@ -57,20 +57,35 @@ def main():
     cov = cov.reset_index()
     cov["pub_year"] = cov["pub_year"].astype(int)
     cov.to_csv(TABLES / "nist_coverage_by_year_label.csv", index=False)
-    h2 = cov[cov["pub_year"].isin(H2_YEARS)]
-    h2_pass = {int(y): bool((g[["nvd_has_cvss", "nvd_has_cwe", "nvd_has_cpe"]] > 95).all().all())
-               for y, g in h2.groupby("pub_year")}
+    # H2 rule: (a) analysis status >= 95% for both labels; (b) each field within 5 points between labels
+    h2_rows = []
+    for y in H2_YEARS:
+        g = cov[cov["pub_year"] == y].set_index("y")
+        r = {"pub_year": y, "n_pos": int(g.loc[1, "n"]),
+             "analyzed_min": min(g.loc[0, "nvd_analyzed"], g.loc[1, "nvd_analyzed"])}
+        for f in ["nvd_has_cvss", "nvd_has_cwe", "nvd_has_cpe"]:
+            r[f.replace("nvd_has_", "gap_")] = round(abs(g.loc[1, f] - g.loc[0, f]), 1)
+        r["pass_a"] = r["analyzed_min"] >= 95
+        r["pass_b"] = max(r["gap_cvss"], r["gap_cwe"], r["gap_cpe"]) <= 5
+        r["qualifies"] = r["pass_a"] and r["pass_b"]
+        h2_rows.append(r)
+    h2tab = pd.DataFrame(h2_rows)
+    h2tab.to_csv(TABLES / "h2_window_check.csv", index=False)
+    h2_pass = dict(zip(h2tab["pub_year"], h2tab["qualifies"]))
 
     # 5. extra checks
     pos = df[df["y"] == 1]
-    neg_days = pos[pos["days_to_kev"] < 0]
+    neg_days = pos[pos["days_to_kev_raw"] < 0]
     cutoff = pd.Timestamp(rep["cutoff_date"], tz="UTC")
     recent = df["date_published"] >= cutoff - pd.DateOffset(months=3)
     extra = {
-        "negative days_to_kev (KEV before publish)": len(neg_days),
-        "  of which more than 1 day before": int((neg_days["days_to_kev"] < -1).sum()),
+        "negative days_to_kev_raw (KEV before publish)": len(neg_days),
+        "  of which more than 1 day before (flag kev_before_publish)": int(pos["kev_before_publish"].sum()),
         "median days_to_kev (positives)": round(float(pos["days_to_kev"].median()), 1),
         "rows with CNA CVSS (%)": round(100 * df["has_cna_score"].mean(), 1),
+        "rows with no usable vendor (%)": round(100 * df["vendor"].isna().mean(), 1),
+        "positives with no usable vendor": int(df.loc[df["y"] == 1, "vendor"].isna().sum()),
+        "rows with no usable vendor, published before 2017 (%)": round(100 * df.loc[df["pub_year"] < 2017, "vendor"].isna().mean(), 1),
         "rows published in last 3 months before cutoff": int(recent.sum()),
         "positives in last 3 months before cutoff": int(df.loc[recent, "y"].sum()),
     }
@@ -120,8 +135,9 @@ Five largest groups:
 Only CVEs with an ID year of 2020 or later (the NVD feeds downloaded start at 2020). Excluded: {excluded:,} CVEs with an older ID published in 2020 or later. Coverage counts NIST-sourced entries only (source nvd@nist.gov).
 {md(cov, index=False)}
 Column notes: `nvd_analyzed` = NIST status Analyzed or Modified. `nvd_has_cwe` = NIST-sourced real CWE id. `nvd_has_weakness` = any NIST-sourced weakness entry (includes NVD-CWE-Other and noinfo). `nvd_has_all` = CVSS, CWE and CPE together.
-H2 window years (2020 to 2023) passing the strict rule (NIST-sourced CVSS, CWE and CPE each above 95 percent for both labels): {h2_pass}
-**Open decision for Arjun:** the strict rule fails in every year because NIST often adds no CWE of its own when the CNA already gave one, and NIST CVSS dips below 95 percent in 2022 and 2023. See CLAUDE.md section 13.
+H2 window years (2020 to 2023) qualifying under the decided rule (see table below): {h2_pass}
+Rule: (a) analysis status at least 95 percent for both labels; (b) CVSS, CWE and CPE coverage each within 5 points between exploited and non-exploited. Gaps are in percentage points.
+{md(h2tab, index=False)}
 **Warning:** `nvd_vuln_status` separates the labels (positives are Analyzed, negatives are mostly Modified). Never use it as a feature.
 
 ## Other checks

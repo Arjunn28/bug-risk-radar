@@ -49,16 +49,16 @@ No `adp` columns exist: confirmed. Duplicate CVE IDs: 0.
 
 ## Near-duplicate groups
 Group key: assigner + publish day + normalized vendor + normalized product. Missing vendor or product forms its own group.
-Groups: 131,265. Largest group: 844 CVEs. Groups with more than one CVE: 36,843.
+Groups: 235,003. Largest group: 844 CVEs. Groups with more than one CVE: 27,342.
 
 Five largest groups:
 | group_id | size | assigner | vendor | product | day | positives |
 |---|---|---|---|---|---|---|
-| 123614 | 844 | Linux | linux | linux | 2026-08-15 | 0 |
-| 98422 | 731 | microsoft | microsoft | windows 10 version 1607 | 2026-10-13 | 0 |
-| 34582 | 706 | Linux | linux | linux | 2025-02-26 | 0 |
-| 129176 | 598 | Linux | linux | linux | 2026-09-17 | 0 |
-| 119236 | 542 | microsoft | microsoft | windows 10 version 1607 | 2026-09-08 | 1 |
+| 226905 | 844 | Linux | linux | linux | 2026-08-15 | 0 |
+| 199777 | 731 | microsoft | microsoft | windows 10 version 1607 | 2026-10-13 | 0 |
+| 111729 | 706 | Linux | linux | linux | 2025-02-26 | 0 |
+| 232842 | 598 | Linux | linux | linux | 2026-09-17 | 0 |
+| 222013 | 542 | microsoft | microsoft | windows 10 version 1607 | 2026-09-08 | 1 |
 
 ## Rule 3: updates after KEV listing (positives)
 - Updated after KEV dateAdded by CNA providerMetadata.dateUpdated: 639 of 1751
@@ -85,15 +85,25 @@ Only CVEs with an ID year of 2020 or later (the NVD feeds downloaded start at 20
 | 2026 | 1 | 217 | 99.1 | 31.3 | 6.5 | 7.4 | 99.1 | 6.0 |
 
 Column notes: `nvd_analyzed` = NIST status Analyzed or Modified. `nvd_has_cwe` = NIST-sourced real CWE id. `nvd_has_weakness` = any NIST-sourced weakness entry (includes NVD-CWE-Other and noinfo). `nvd_has_all` = CVSS, CWE and CPE together.
-H2 window years (2020 to 2023) passing the strict rule (NIST-sourced CVSS, CWE and CPE each above 95 percent for both labels): {2020: False, 2021: False, 2022: False, 2023: False}
-**Open decision for Arjun:** the strict rule fails in every year because NIST often adds no CWE of its own when the CNA already gave one, and NIST CVSS dips below 95 percent in 2022 and 2023. See CLAUDE.md section 13.
+H2 window years (2020 to 2023) qualifying under the decided rule (see table below): {2020: False, 2021: True, 2022: False, 2023: False}
+Rule: (a) analysis status at least 95 percent for both labels; (b) CVSS, CWE and CPE coverage each within 5 points between exploited and non-exploited. Gaps are in percentage points.
+| pub_year | n_pos | analyzed_min | gap_cvss | gap_cwe | gap_cpe | pass_a | pass_b | qualifies |
+|---|---|---|---|---|---|---|---|---|
+| 2020 | 136 | 100.0 | 0.0 | 9.7 | 0.0 | True | False | False |
+| 2021 | 215 | 100.0 | 0.0 | 1.0 | 0.0 | True | True | True |
+| 2022 | 130 | 100.0 | 7.1 | 13.5 | 0.0 | True | False | False |
+| 2023 | 165 | 100.0 | 8.6 | 13.7 | 0.0 | True | False | False |
+
 **Warning:** `nvd_vuln_status` separates the labels (positives are Analyzed, negatives are mostly Modified). Never use it as a feature.
 
 ## Other checks
-- negative days_to_kev (KEV before publish): 223
--   of which more than 1 day before: 57
+- negative days_to_kev_raw (KEV before publish): 223
+-   of which more than 1 day before (flag kev_before_publish): 57
 - median days_to_kev (positives): 207.3
 - rows with CNA CVSS (%): 51.2
+- rows with no usable vendor (%): 35.3
+- positives with no usable vendor: 599
+- rows with no usable vendor, published before 2017 (%): 99.4
 - rows published in last 3 months before cutoff: 47616
 - positives in last 3 months before cutoff: 76
 

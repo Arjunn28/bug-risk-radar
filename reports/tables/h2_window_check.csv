@@ -1,0 +1,5 @@
+pub_year,n_pos,analyzed_min,gap_cvss,gap_cwe,gap_cpe,pass_a,pass_b,qualifies
+2020,136,100.0,0.0,9.7,0.0,True,False,False
+2021,215,100.0,0.0,1.0,0.0,True,True,True
+2022,130,100.0,7.1,13.5,0.0,True,False,False
+2023,165,100.0,8.6,13.7,0.0,True,False,False

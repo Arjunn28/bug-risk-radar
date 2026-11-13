@@ -1,0 +1,11 @@
+slide_positive_rate_by_year.png
+slide_exploit_rate_by_vendor.png
+exploit_rate_by_cna.png
+exploit_rate_by_cwe.png
+slide_exploit_rate_by_cna_cvss_band.png
+cna_cvss_distribution_by_label.png
+slide_word_association_top20.png
+pca_embeddings_by_label.png
+slide_kmeans_cluster_exploit_rate.png
+vendor_dendrogram.png
+slide_kaplan_meier_time_to_kev.png

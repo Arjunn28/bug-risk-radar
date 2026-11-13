@@ -112,8 +112,11 @@ def main():
     # labels
     df = df.merge(kev, on="cve_id", how="left")
     df["y"] = df["kev_date_added"].notna().astype(int)
-    df["days_to_kev"] = (df["kev_date_added"] - df["date_published"]).dt.total_seconds() / 86400
-    rep["kev_negative_days_to_kev"] = int((df["days_to_kev"] < 0).sum())
+    df["days_to_kev_raw"] = (df["kev_date_added"] - df["date_published"]).dt.total_seconds() / 86400
+    df["days_to_kev"] = df["days_to_kev_raw"].clip(lower=0)  # for survival
+    df["kev_before_publish"] = df["days_to_kev_raw"] < -1     # KEV more than 1 day before publish
+    rep["kev_negative_days_to_kev"] = int((df["days_to_kev_raw"] < 0).sum())
+    rep["kev_before_publish_flagged"] = int(df["kev_before_publish"].sum())
 
     # rule 3: post-KEV update flags (CNA date is the main one)
     df["updated_after_kev"] = (df["date_updated_cna"] > df["kev_date_added"]).fillna(False)

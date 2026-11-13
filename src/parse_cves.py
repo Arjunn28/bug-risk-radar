@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CVE_DIR = ROOT / "data" / "raw" / "cvelistV5" / "unzipped"
 OUT = ROOT / "data" / "interim" / "cna_all.parquet"
 
-MISSING_NAMES = {"", "n/a", "na", "none", "unknown", "unspecified", "not applicable", "tbd"}
+# compared AFTER punctuation is stripped, so "n/a" appears here as "n a"
+MISSING_NAMES = {"", "n a", "na", "none", "unknown", "unspecified", "not applicable", "not available", "undefined", "tbd"}
 # newest CVSS version first
 CVSS_KEYS = [("cvssV4_0", "4.0"), ("cvssV3_1", "3.1"), ("cvssV3_0", "3.0"), ("cvssV2_0", "2.0")]
 
@@ -108,6 +109,7 @@ def parse_file(path):
             "state": meta.get("state"),
             "assigner_org_id": meta.get("assignerOrgId"),
             "assigner": meta.get("assignerShortName") or pm.get("shortName"),
+            "date_reserved": meta.get("dateReserved"),
             "date_published": meta.get("datePublished"),
             "date_updated_record": meta.get("dateUpdated"),   # record level, bumped by ADP
             "date_updated_cna": pm.get("dateUpdated"),         # CNA's own update date
@@ -130,7 +132,7 @@ def main():
     with Pool() as pool:
         rows = pool.map(parse_file, files, chunksize=2000)
     df = pd.DataFrame(rows)
-    for c in ["date_published", "date_updated_record", "date_updated_cna"]:
+    for c in ["date_reserved", "date_published", "date_updated_record", "date_updated_cna"]:
         df[c] = pd.to_datetime(df[c], utc=True, errors="coerce")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(OUT, index=False)

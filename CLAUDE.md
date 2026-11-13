@@ -69,8 +69,9 @@ Primarily prediction (binary classification: exploited vs not), with an inferenc
 ### H2 window (why not the test set)
 
 - Since the NVD backlog began in early 2024, and fully since the April 2026 triage change, NIST enriches KEV and high-priority CVEs first. In 2024 to 2026 data, simply having NIST fields partly reveals the label.
-- So H2 is run on years where NIST enriched nearly all CVEs regardless of exploitation: the CV validation years 2020 to 2023 (pooled across folds).
-- Confirm the window with data: NIST enrichment coverage must be above 95% for both exploited and non-exploited CVEs in every year used. Drop any year that fails and record it in section 14.
+- So H2 is run on CV validation years where NIST enrichment does not depend on exploitation. Candidate years are 2020 to 2023 (pooled across qualifying folds only).
+- A year qualifies for H2 if (a) NIST analysis status (Analyzed or Modified) is at least 95% for both labels, and (b) for each NIST field (CVSS, CWE, CPE) coverage differs by no more than 5 percentage points between exploited and non-exploited CVEs. Drop any year that fails (b) and record it in section 14. Result (decision 15): only 2021 qualifies.
+- In the H2 model only, a missing NIST field is encoded as "not provided". The main model never sees NIST fields or their missingness. `nvd_vuln_status` is never a feature in any model.
 - Never use "has NIST data" or NIST field missingness as a feature.
 - Limitation to state: NIST fields in today's NVD feed may have been updated after a CVE was exploited.
 
@@ -247,10 +248,10 @@ Output: working environment and pipeline skeleton.
 Output: `data/processed/cves.parquet` and a one-page `data/processed/data_card.md`.
 
 ### Phase 2: Exploratory analysis (Ch 2, 12, 13)
-- [ ] Positive rate by year, vendor, CWE, CNA; CVSS distribution exploited vs not
-- [ ] Word association tests with Benjamini-Hochberg
-- [ ] Embeddings; PCA 2D plot by label; K-means clusters with exploit rate; vendor dendrogram
-- [ ] Kaplan-Meier curve of time to exploitation
+- [x] Positive rate by year, vendor, CWE, CNA; CVSS distribution exploited vs not
+- [x] Word association tests with Benjamini-Hochberg
+- [x] Embeddings; PCA 2D plot by label; K-means clusters with exploit rate; vendor dendrogram
+- [x] Kaplan-Meier curve of time to exploitation
 Output: EDA notebook and 4 to 6 candidate slide charts.
 
 ### Phase 3: Features and baselines (Ch 3, 4)
@@ -377,22 +378,27 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 - Topic confirmed by Prof. Rai. Project name: Bug Risk Radar.
 - Phase 0 done (2026-11-12): `.venv` built on Python 3.14.7 (all packages have wheels, smoke test passed for xgboost and pygam), `requirements.txt` pinned (151 lines), repo skeleton and `.gitignore` created, README written, git identity confirmed. `brew install libomp` was needed for XGBoost on Mac.
 - Open issues: none. Nothing pushed yet (waiting for Arjun).
-- Phase 1 done (2026-11-12): all sources downloaded 2026-11-12 (KEV catalog 2026.11.10, NVD release v2026.11.12-010015). `data/processed/cves.parquet` has 365,933 rows and 1,751 positives (0.48%). 131,265 near-duplicate groups, largest 844 (Linux kernel batch). No `adp` columns, no duplicate IDs, 0 parse errors. Full numbers in `data/processed/data_card.md`.
+- Phase 1 done (2026-11-12): all sources downloaded 2026-11-12 (KEV catalog 2026.11.10, NVD release v2026.11.12-010015). `data/processed/cves.parquet` has 365,933 rows and 1,751 positives (0.48%). 235,003 near-duplicate groups after the vendor placeholder fix (decision 18), largest 844 (Linux kernel batch). No `adp` columns, no duplicate IDs, 0 parse errors. Full numbers in `data/processed/data_card.md`.
 - KEV accounting: 1,779 entries; 0 missing from cvelistV5; 28 dropped as published before 2010; 1,751 kept.
 - Rule 3: by CNA `providerMetadata.dateUpdated` 639 of 1,751 positives were updated after KEV listing. By record-level date it is all 1,751 (ADP updates), as expected.
 - Data cutoff date: **2026-11-12**. Right-censoring date for survival and anchor for the last-3-months check (47,616 rows and 76 positives in that window).
 - Surprises to know: 2026 has 96,872 published CVEs (about double 2025) with a 0.22% positive rate (label immaturity). 223 positives have a KEV date before the publish date (57 by more than one day). `nvd_vuln_status` separates labels (positives Analyzed, negatives mostly Modified), so it is never a feature.
-- **OPEN DECISION (H2 window):** the strict rule (NIST-sourced CVSS, CWE and CPE each above 95 percent for both labels, every year) fails for all of 2020 to 2023. CPE passes everywhere. CVSS passes in 2020 and 2021 only (2022 positives 90.0, 2023 positives 84.2 and negatives 92.8). NIST CWE fails everywhere (55 to 83 percent) because NIST often adds no CWE of its own when the CNA gave one. NIST analysis status (Analyzed or Modified) is 100 percent for both labels in all four years. Needs Arjun's call before Phase 5; no years dropped yet.
+- H2 window decided (decision 15): only 2021 qualifies (215 positives).
 - Note: the grouping rule cannot split a group across years (same publish day), so it only matters for CV inside a training span such as tuning.
-- Nothing from Phase 1 pushed yet.
-- Next step: Phase 2 (EDA), after Arjun reviews Phase 1 and settles the H2 window.
+- Phase 1 is pushed to origin main.
+- Phase 2 done (2026-11-12, committed locally, not pushed). `notebooks/01_eda.ipynb` (kernel `bug-risk-radar`), 11 figures in `reports/figures/` (6 marked `slide_`, list in `SLIDE_CANDIDATES.md`), tables in `reports/tables/`, embeddings cached in `data/interim/` (all-MiniLM-L6-v2, 366k x 384). Feature-influencing analyses used 2010 to 2024 only: 220,911 rows, 1,337 positives (0.61%).
+- Phase 2 findings. Severity: exploit rate by CNA band is Low 0.09%, Medium 0.19%, High 0.77%, Critical 2.48%, no score 0.62%, so CVSS is a real baseline. Top vendors (at least 50 CVEs): sonicwall 8.5%, drupal 5.7%, zyxel 5.4%, ivanti 5.3%. Top CNA: Citrix 16.0%. Word tests: 411 of 9,910 words BH-significant at FDR 0.05 (311 enriched in exploited); top 20 all still significant at group level. K-means (k=24, silhouette only 0.034, so weak structure): top cluster 3.06% (5x average), bottom 0.03%.
+- Phase 2 caveats found. (1) Hindsight wording: the top words include wild, exploited, aware, actively, report and attacker, which look written after exploitation. (2) The KEV catalog launched 2021-11-03 and 291 of 1,751 positives were added that month, so time to KEV for older CVEs measures the launch. For CVEs published 2022 to 2024 (n=458 exploited) the median is 11.7 days, 47% within 7 days, 59% within 30, 89% within 365. (3) 35.3% of rows have no usable vendor (99.4% before 2017) and 599 positives are among them. (4) Vendor aliases such as microsoft and microsoft corporation are separate keys.
+- **OPEN DECISIONS for Arjun:** (a) H3 cohort: restrict survival to CVEs published from 2022 because of the KEV launch? (b) Hindsight words: mask them in the main text features or keep them and add a masked sensitivity run? (c) Vendor aliases: add legal-suffix stripping (inc, corp, corporation, ltd, co, se) to vendor normalization in Phase 3?
+- Nothing from Phase 2 pushed yet.
+- Next step: Phase 3 (features and baselines), after Arjun reviews Phase 2 and answers the open decisions.
 
 ## 14. Decision log
 
 | # | Decision | Reason |
 | --- | --- | --- |
 | 1 | Main model uses CNA container only | Matches what defenders see on day one |
-| 2 | H2 tested on 2020 to 2023 CV years, not the test set | NIST prioritizes KEV entries from 2024 onward, so NIST presence leaks the label |
+| 2 | H2 tested on CV years 2020 to 2023 (narrowed by decision 15), not the test set | NIST prioritizes KEV entries from 2024 onward, so NIST presence leaks the label |
 | 3 | References excluded from main model | Current snapshot includes links added after exploitation |
 | 4 | Near-duplicates grouped by CNA + date + vendor + product | Simple, reproducible rule that stops batch leakage across folds |
 | 5 | Fresh `.venv` in the repo | Clean, reproducible `requirements.txt` |
@@ -405,3 +411,10 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 | 12 | CNA CVSS keeps the newest version present (4.0, 3.1, 3.0, 2.0) with a version column; description accepts language codes starting with "en" | Per Arjun |
 | 13 | Placeholder vendor or product names (n/a, unknown, unspecified and similar) count as missing, so the CVE forms its own group | Stops unrelated CVEs with no real vendor from being merged into one group |
 | 14 | NIST fields stored in a separate file (`nvd_enrichment.parquet`); `ref_` columns kept in `cves.parquet` but excluded from the main model | Makes accidental use in the main model harder (rules 2, 6 and 7) |
+| 15 | H2 year rule: (a) NIST analysis status at least 95% for both labels; (b) CVSS, CWE and CPE coverage each within 5 points between labels. Result: 2020 fails (CWE gap 9.7), 2021 passes, 2022 fails (CVSS 7.1, CWE 13.5), 2023 fails (CVSS 8.6, CWE 13.7). H2 model encodes a missing NIST field as "not provided"; main model never sees NIST fields or missingness; `nvd_vuln_status` is never a feature | Per Arjun. Keeps the NIST coverage from revealing the label |
+| 16 | `days_to_kev` clipped at 0 for survival; raw value kept as `days_to_kev_raw`; flag `kev_before_publish` marks 57 positives with KEV more than 1 day before publish; they stay positives | These are patched zero-days listed before the CVE record went public (none listed before the reserved date) |
+| 17 | Groups never span years (a group is one publish day), so grouping only affects tuning inside a training span | Year-based splits already keep groups apart |
+| 18 | Fixed placeholder vendor and product bug: "n/a" never matched because punctuation was stripped before the check. Now 35.3% of rows (99.4% before 2017) and 599 positives have no usable vendor. Groups went from 131,265 to 235,003 (largest still 844) | Makes decision 13 work as intended. Shows vendor features carry signal mainly from 2017 on |
+| 19 | Feature-influencing EDA uses 2010 to 2024 only; year-level counts show all years | Keeps the 2025 to 2026 test set untouched |
+| 20 | Embeddings: all-MiniLM-L6-v2, normalized, float16 cache in `data/interim`, all rows | Uses no labels, so one pass is safe. Reused in Phases 3 to 5 |
+| 21 | Project-local Jupyter kernel `bug-risk-radar` registered inside `.venv` | The user-level `python3` kernel pointed to another project's venv (first EDA run used the wrong packages and was discarded) |
