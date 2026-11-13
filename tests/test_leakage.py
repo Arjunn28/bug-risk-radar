@@ -215,3 +215,16 @@ def test_importing_models_does_not_load_xgboost_or_torch():
     code = "import sys; import src.models, src.run_core; print('xgboost' in sys.modules, 'torch' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True).stdout.split()[-2:]
     assert out == ["False", "False"]
+
+
+def test_weighted_ap_matches_sklearn():
+    from sklearn.metrics import average_precision_score
+    from src.evaluate import weighted_ap, bootstrap_pr_auc
+    rng = np.random.default_rng(3)
+    y = (rng.random(3000) < 0.05).astype(int)
+    s = np.round(rng.random(3000) + y * 0.3, 2)                     # rounding creates ties
+    w = rng.integers(0, 4, 3000).astype(float)
+    assert abs(weighted_ap(y, s) - average_precision_score(y, s)) < 1e-12
+    assert abs(weighted_ap(y, s, w) - average_precision_score(y, s, sample_weight=w)) < 1e-12
+    b = bootstrap_pr_auc(y, {"a": s, "b": -s}, n=50)
+    assert b["a"].shape == (50,) and b["a"].mean() > b["b"].mean()

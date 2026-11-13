@@ -58,3 +58,51 @@ def fit_isotonic(score, y):
     """Isotonic calibration. Returns a function score -> probability."""
     m = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0).fit(score, y)
     return m.predict
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: stratified paired bootstrap (decision 46). A resample with replacement equals integer weights
+# on the original rows, so each score is sorted once and PR-AUC comes from weighted cumulative sums.
+# ---------------------------------------------------------------------------
+class _SortedScore:
+    def __init__(self, score, y):
+        order = np.argsort(-np.asarray(score, dtype=float), kind="mergesort")
+        s = np.asarray(score, dtype=float)[order]
+        self.order, self.y = order, np.asarray(y)[order].astype(float)
+        self.ends = np.r_[np.flatnonzero(np.diff(s) != 0), len(s) - 1]   # last row of each tied group
+
+    def ap(self, w):
+        w = w[self.order]
+        tp = np.cumsum(w * self.y)[self.ends]
+        fp = np.cumsum(w * (1 - self.y))[self.ends]
+        recall = tp / tp[-1]
+        precision = tp / np.maximum(tp + fp, 1e-12)
+        return float(np.sum(np.diff(np.r_[0.0, recall]) * precision))
+
+
+def weighted_ap(y, score, w=None):
+    """Average precision with optional row weights; equals sklearn average_precision_score."""
+    return _SortedScore(score, y).ap(np.ones(len(y)) if w is None else np.asarray(w, dtype=float))
+
+
+def bootstrap_pr_auc(y, scores, n=1000, seed=42):
+    """Stratified paired bootstrap: positives and negatives resampled separately, same draws for every score.
+
+    scores: {name: array}. Returns {name: array of n PR-AUC values}.
+    """
+    y = np.asarray(y)
+    pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    rng = np.random.default_rng(seed)
+    sorted_scores = {k: _SortedScore(v, y) for k, v in scores.items()}
+    out = {k: np.empty(n) for k in scores}
+    for b in range(n):
+        w = np.bincount(rng.choice(pos, len(pos)), minlength=len(y)).astype(float)
+        w += np.bincount(rng.choice(neg, len(neg)), minlength=len(y))
+        for k, ss in sorted_scores.items():
+            out[k][b] = ss.ap(w)
+    return out
+
+
+def ci(values, level=0.95):
+    a = (1 - level) / 2
+    return float(np.quantile(values, a)), float(np.quantile(values, 1 - a))

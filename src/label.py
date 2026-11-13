@@ -60,12 +60,14 @@ def build_nvd():
                 if w.get("source") == NIST:
                     nist_weak = True  # counts NVD-CWE-Other and noinfo too
                     cwes += re.findall(r"CWE-\d+", " ".join(d.get("value", "") for d in w.get("description", [])))
-            has_cpe = any(m.get("criteria") for c in it.get("configurations") or []
-                          for n in c.get("nodes", []) for m in n.get("cpeMatch", []))
+            crit = [m.get("criteria") for c in it.get("configurations") or []
+                    for n in c.get("nodes", []) for m in n.get("cpeMatch", []) if m.get("criteria")]
+            has_cpe = bool(crit)
+            parts = "|".join(sorted({x.split(":")[2] for x in crit if x.count(":") >= 2}))   # a, o, h
             rows.append({"cve_id": it["id"], "nvd_vuln_status": it.get("vulnStatus"),
                          "nvd_cvss_version": ver, "nvd_cvss_score": score, "nvd_cvss_vector": vec,
                          "nvd_cwe": "|".join(dict.fromkeys(cwes)) or None, "nvd_has_weakness": nist_weak,
-                         "nvd_has_cpe": has_cpe})
+                         "nvd_has_cpe": has_cpe, "nvd_cpe_parts": parts or None})
     nvd = pd.DataFrame(rows).drop_duplicates("cve_id")
     nvd["nvd_has_cvss"] = nvd["nvd_cvss_version"].notna()
     nvd["nvd_has_cwe"] = nvd["nvd_cwe"].notna()

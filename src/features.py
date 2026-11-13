@@ -206,12 +206,12 @@ def add_static_features(df, mask=True):
     return d
 
 
-def _struct_transformer():
+def _struct_transformer(extra_log=(), extra_bin=()):
     log = Pipeline([("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")), ("scale", StandardScaler())])
     return ColumnTransformer([
-        ("log", log, NUM_LOG),
+        ("log", log, NUM_LOG + list(extra_log)),
         ("std", StandardScaler(), NUM_STD),
-        ("bin", "passthrough", BINARY),
+        ("bin", "passthrough", BINARY + list(extra_bin)),
         ("cat", OneHotEncoder(handle_unknown="ignore", min_frequency=30), CAT),
     ], sparse_threshold=1.0)
 
@@ -219,20 +219,23 @@ def _struct_transformer():
 class FoldFeaturizer:
     """Fits scaler, encoder and (optionally) TF-IDF on the rows given to fit() and nothing else."""
 
-    def __init__(self, use_text=False, tfidf_params=None):
+    def __init__(self, use_text=False, tfidf_params=None, extra_log=(), extra_bin=()):
+        """extra_log / extra_bin add columns for sensitivity runs only (for example reference features)."""
         assert not (set(STRUCT_COLS) & FORBIDDEN), "forbidden column in feature list"
         self.use_text = use_text
+        self.extra_log, self.extra_bin = list(extra_log), list(extra_bin)
+        self.cols = STRUCT_COLS + self.extra_log + self.extra_bin
         self.tfidf_params = tfidf_params or dict(ngram_range=(1, 2), min_df=5, sublinear_tf=True, dtype=np.float32)
 
     def fit(self, df):
         self.fit_years_ = sorted(int(y) for y in df["pub_year"].unique())   # audit trail
-        self.struct_ = _struct_transformer().fit(df[STRUCT_COLS])
+        self.struct_ = _struct_transformer(self.extra_log, self.extra_bin).fit(df[self.cols])
         if self.use_text:
             self.tfidf_ = TfidfVectorizer(**self.tfidf_params).fit(df["text_main"])
         return self
 
     def transform_struct(self, df):
-        return sp.csr_matrix(self.struct_.transform(df[STRUCT_COLS]))
+        return sp.csr_matrix(self.struct_.transform(df[self.cols]))
 
     def transform_text(self, df):
         return self.tfidf_.transform(df["text_main"])
