@@ -4,7 +4,7 @@
   "data": {
     "train_years": "2010 to 2024",
     "test_years": "2025 to 2026",
-    "test_set_touched": false,
+    "test_set_touched": true,
     "cutoff_date": "2026-11-12",
     "h3_cohort": "published 2022-01-01 onward"
   },
@@ -139,5 +139,13 @@
     "EPSS"
   ],
   "calibration_plan": "Fit the chosen calibrator on the pooled out-of-fold scores of CV1 to CV5 (validation years 2020 to 2024, each scored by a model trained only on earlier years). Apply it to the scores of the final model trained on 2010 to 2024. No 2025 to 2026 row is used.",
-  "phase5_rule": "Score 2025 to 2026 exactly once with these settings. No retuning after the test set is seen."
+  "phase5_rule": "Score 2025 to 2026 exactly once with these settings. No retuning after the test set is seen.",
+  "test_scoring": {
+    "scored_at": "2026-11-12T20:13:02",
+    "scoring_code_commit": "9f649467243f14f716c1f46b531d724cb68c0fb4",
+    "scores_file": "reports/test_scores/test_scores.csv.gz",
+    "scores_sha256": "924fd979f3a9f80be0ff621d7fa023904096d70882a3cbda088d277e728dbdcf",
+    "test_rows": 145022,
+    "test_positives": 414
+  }
 }
