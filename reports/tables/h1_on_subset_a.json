@@ -1,0 +1,14 @@
+{
+  "retrained ridge (a)": {
+    "point": 0.020485961108060922,
+    "ci_lo": 0.00886503740666994,
+    "ci_hi": 0.04406329454647831,
+    "h1_holds_on_subset": true
+  },
+  "frozen main ridge": {
+    "point": 0.011643006150112298,
+    "ci_lo": 0.0045667587385688335,
+    "ci_hi": 0.029208411727706968,
+    "h1_holds_on_subset": true
+  }
+}

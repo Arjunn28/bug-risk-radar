@@ -1,0 +1,59 @@
+{
+  "window_years": [
+    2021
+  ],
+  "statistic": "PR-AUC(day-one + NIST) - PR-AUC(day-one), ridge C=1, pooled",
+  "pr_auc_day_one": 0.08810777529179431,
+  "pr_auc_with_nist": 0.10946809140245077,
+  "point": 0.02136031611065646,
+  "ci_lo": 0.0034573149800162573,
+  "ci_hi": 0.05151148221142071,
+  "h2_holds": false,
+  "per_year": [
+    {
+      "year": 2021,
+      "n": 20177,
+      "positives": 215,
+      "pr_auc_day_one": 0.08810777529179431,
+      "pr_auc_with_nist": 0.10946809140245077,
+      "diff": 0.02136031611065646,
+      "ci_lo": 0.0034573149800162573,
+      "ci_hi": 0.05151148221142071,
+      "train_rows_without_nist_feed": 966
+    }
+  ],
+  "recheck_with_extended_feeds": [
+    {
+      "pub_year": 2020,
+      "analyzed_min": 99.89021243893067,
+      "gap_cvss": 0.08234067080199736,
+      "gap_cwe": 7.982646045655088,
+      "gap_cpe": 0.08234067080199736,
+      "qualifies": false
+    },
+    {
+      "pub_year": 2021,
+      "analyzed_min": 99.93487626490332,
+      "gap_cvss": 0.045085662759248635,
+      "gap_cwe": 1.0187495776859805,
+      "gap_cpe": 0.045085662759248635,
+      "qualifies": true
+    },
+    {
+      "pub_year": 2022,
+      "analyzed_min": 99.95576288908549,
+      "gap_cvss": 7.072381245920894,
+      "gap_cwe": 13.549480175573123,
+      "gap_cpe": 0.03217244430146593,
+      "qualifies": false
+    },
+    {
+      "pub_year": 2023,
+      "analyzed_min": 99.94421393954185,
+      "gap_cvss": 8.535981378881857,
+      "gap_cwe": 14.318156136277608,
+      "gap_cpe": 0.052299431679514896,
+      "qualifies": false
+    }
+  ]
+}

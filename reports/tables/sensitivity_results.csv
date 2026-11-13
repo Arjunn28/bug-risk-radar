@@ -1,0 +1,6 @@
+run,n_test,positives,pr_auc,ci_lo,ci_hi,note
+main ridge (frozen),145022,414,0.04574515480625714,0.03518329822344743,0.06401743192922472,reference
+(a) without CNA records updated after KEV,144815,207,0.028197911135323293,0.01669421574746818,0.05280713275955802,dropped 432 train and 207 test positives
+(c) reference features added,145022,414,0.03492818255128762,0.028883902433523047,0.04523630985023028,"log1p ref_count and ref_has_exploit_tag (current snapshot, may postdate exploitation)"
+(b) hindsight phrases kept (no masking),145022,414,0.0543614787739093,0.04240800347691401,0.07309392709653582,raw description text and length
+(d) excluding last 3 months before cutoff,97406,338,0.05489906775637533,0.04327068862030848,0.07630923003444033,published before 2026-08-12

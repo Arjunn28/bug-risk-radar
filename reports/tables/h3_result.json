@@ -1,0 +1,47 @@
+{
+  "logrank_p": 9.291168143366235e-05,
+  "logrank_stat": 23.672249218010407,
+  "cohort_n": 872,
+  "km": [
+    {
+      "attack_vector": "network",
+      "n": 485,
+      "median_days": 8.897426909722222,
+      "listed_by_7d_pct": 46.4,
+      "listed_by_30d_pct": 66.0,
+      "listed_by_90d_pct": 82.7,
+      "listed_by_365d_pct": 95.1
+    },
+    {
+      "attack_vector": "local",
+      "n": 128,
+      "median_days": 0.0,
+      "listed_by_7d_pct": 66.4,
+      "listed_by_30d_pct": 75.0,
+      "listed_by_90d_pct": 83.6,
+      "listed_by_365d_pct": 96.1
+    },
+    {
+      "attack_vector": "adjacent",
+      "n": 13,
+      "median_days": 63.44877554398148,
+      "listed_by_7d_pct": 30.8,
+      "listed_by_30d_pct": 38.5,
+      "listed_by_90d_pct": 53.8,
+      "listed_by_365d_pct": 92.3
+    },
+    {
+      "attack_vector": "no CNA vector",
+      "n": 245,
+      "median_days": 5.45894550925926,
+      "listed_by_7d_pct": 51.4,
+      "listed_by_30d_pct": 60.8,
+      "listed_by_90d_pct": 67.3,
+      "listed_by_365d_pct": 89.0
+    }
+  ],
+  "cox_concordance": {
+    "2022 onward (pre-registered)": 0.6696360628861708,
+    "2022 to 2024 (check)": 0.6721841724796589
+  }
+}

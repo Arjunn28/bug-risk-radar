@@ -235,7 +235,7 @@ class FoldFeaturizer:
         return self
 
     def transform_struct(self, df):
-        return sp.csr_matrix(self.struct_.transform(df[self.cols]))
+        return sp.csr_matrix(self.struct_.transform(df[getattr(self, "cols", STRUCT_COLS)]))   # objects pickled before extras existed
 
     def transform_text(self, df):
         return self.tfidf_.transform(df["text_main"])

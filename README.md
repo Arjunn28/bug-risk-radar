@@ -82,6 +82,6 @@ Random seed is 42 everywhere.
 
 ## Status
 
-Phases 0 to 4 complete (setup, data, exploratory analysis, features and baselines, core models). Next: Phase 5 (final test).
+Phases 0 to 5 complete. Test set (2025 to 2026) scored once; H1 holds, H2 rejected as pre-registered. Next: Phase 6 (report and packaging).
 
 Run the leakage tests with `python -m pytest`.

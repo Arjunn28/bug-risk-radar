@@ -1,0 +1,14 @@
+{
+  "test_cves": 145022,
+  "with_epss": 144754,
+  "without_epss": 268,
+  "positives_without_epss": 0,
+  "gap_days_median": 1.0,
+  "gap_days_p90": 1.0,
+  "gap_days_max": 85.0,
+  "share_gap_0": 0.2527184050181688,
+  "share_gap_le_1": 0.9949362366497644,
+  "share_gap_le_7": 0.9999792751841055,
+  "positives_gap_median": 1.0,
+  "seconds": 55
+}

@@ -40,7 +40,7 @@ def save(fig, name):
 
 def load_scores():
     s = pd.read_csv(SCORES)
-    s["date_published"] = pd.to_datetime(s["date_published"], utc=True)
+    s["date_published"] = pd.to_datetime(s["date_published"], utc=True, format="ISO8601")
     if EPSS_OUT.exists():
         s = s.merge(pd.read_csv(EPSS_OUT), on="cve_id", how="left")
     return s
@@ -49,21 +49,24 @@ def load_scores():
 # ---------------------------------------------------------------- EPSS
 def epss():
     s = pd.read_csv(SCORES, usecols=["cve_id", "date_published", "y"])
-    pub = pd.to_datetime(s["date_published"], utc=True).dt.tz_localize(None).dt.normalize().to_numpy()
+    pub = pd.to_datetime(s["date_published"], utc=True, format="ISO8601").dt.tz_localize(None).dt.normalize().to_numpy()
     ids = s["cve_id"].to_numpy()
     score = np.full(len(s), np.nan); pct = np.full(len(s), np.nan); day = np.full(len(s), np.datetime64("NaT"), dtype="datetime64[ns]")
     files = sorted((ROOT / "data" / "raw" / "epss").glob("epss_scores-*.csv.gz"))
-    t0 = time.time()
+    t0, n_done = time.time(), 0
     for f in files:
         d = np.datetime64(f.name[12:22])
         todo = np.isnan(score) & (pub <= d)
         if not todo.any():
             continue
-        e = pd.read_csv(f, comment="#", usecols=["cve", "epss", "percentile"]).drop_duplicates("cve").set_index("cve")
-        hit = todo & np.isin(ids, e.index.to_numpy())
-        if hit.any():
-            sel = e.loc[ids[hit]]
-            score[hit], pct[hit], day[hit] = sel["epss"].to_numpy(), sel["percentile"].to_numpy(), d
+        e = pd.read_csv(f, skiprows=1, usecols=["cve", "epss", "percentile"])             # first line is the model-version comment
+        pos = pd.Index(e["cve"]).get_indexer(ids[todo])              # hash lookup, only for unmatched CVEs
+        rows = np.flatnonzero(todo)[pos >= 0]
+        if len(rows):
+            score[rows], pct[rows], day[rows] = e["epss"].to_numpy()[pos[pos >= 0]], e["percentile"].to_numpy()[pos[pos >= 0]], d
+        n_done += 1
+        if n_done % 50 == 0:
+            print(f"{n_done} files, {np.isnan(score).sum()} test CVEs still unmatched, {time.time() - t0:.0f}s", flush=True)
     gap = (day - pub).astype("timedelta64[D]").astype(float)
     out = pd.DataFrame({"cve_id": ids, "epss": score, "epss_percentile": pct,
                         "epss_date": pd.to_datetime(day).strftime("%Y-%m-%d"), "epss_gap_days": gap})
@@ -143,7 +146,7 @@ def metrics():
         pr, rc, _ = precision_recall_curve(s.y, ms[k][0])
         ax.plot(rc, pr, color=c, ls=ls, lw=2.2, label=f"{k} (PR-AUC {full.loc[k, 'pr_auc']:.3f})")
     ax.set_xlabel("Recall (share of exploited CVEs caught)"); ax.set_ylabel("Precision"); ax.set_ylim(0, 0.6)
-    ax.legend(frameon=False); ax.set_title("Test set 2025 to 2026: precision and recall")
+    ax.legend(frameon=False); ax.set_title("Test set 2025 to 2026: precision and recall", pad=28)
     ax.text(0, 1.01, "EPSS uses information from after publication, so it is a reference, not a day-one competitor.",
             transform=ax.transAxes, fontsize=10, color=INK2)
     save(fig, "slide_test_pr_curves")
@@ -366,9 +369,10 @@ def survival():
         ax.step(t, 100 * (1 - k.predict(t).to_numpy()), where="post", color=col, lw=2.4, label=f"{g} (n={int(m.sum())})")
         km_rows.append({"attack_vector": g, "n": int(m.sum()), "median_days": float(k.median_survival_time_),
                         **{f"listed_by_{x}d_pct": round(100 * (1 - float(k.predict(x))), 1) for x in (7, 30, 90, 365)}})
-    ax.set_xlabel("Days from publication to KEV listing"); ax.set_ylabel("Share of exploited CVEs listed (%)")
+    ax.set_xlabel("Days from publication to KEV listing (log scale)"); ax.set_ylabel("Share of exploited CVEs listed (%)")
     ax.legend(frameon=False, loc="lower right"); ax.set_xscale("symlog", linthresh=10); ax.set_xlim(0, 730)
-    ax.set_title(f"H3: time to KEV listing by attack vector (log-rank p = {lr.p_value:.3g})")
+    ax.set_xticks([0, 1, 7, 30, 90, 365, 730]); ax.set_xticklabels(["0", "1", "7", "30", "90", "365", "730"])
+    ax.set_title(f"H3: time to KEV listing by attack vector (log-rank p = {lr.p_value:.2g})", pad=28)
     ax.text(0, 1.01, "Exploited CVEs published 2022-01-01 onward. 2025 to 2026 CVEs are seen only if listed by the cutoff.",
             transform=ax.transAxes, fontsize=10, color=INK2)
     save(fig, "slide_km_by_attack_vector")
@@ -382,6 +386,7 @@ def survival():
         for col, ref in [("cvss_av_f", "N"), ("cvss_ac_f", "L"), ("cvss_pr_f", "N"), ("cvss_ui_f", "N")]:
             dm = pd.get_dummies(x[col], prefix=col.replace("cvss_", "").replace("_f", "")).astype(float)
             out = out.join(dm.drop(columns=[f"{col.replace('cvss_', '').replace('_f', '')}_{ref}"], errors="ignore"))
+        out = out.drop(columns=[c for c in out if c.endswith("_missing")])   # identical to 1 - has_cna_score
         out = out.loc[:, out.std() > 0]
         out = out.loc[:, out.sum() >= 5]          # drop near-empty indicators
         out["days"] = np.maximum(x["days"], 0.5)   # half-day floor for same-day listings
@@ -405,5 +410,142 @@ def survival():
     print(json.dumps(out, indent=1, default=float))
 
 
+
+
+# ---------------------------------------------------------------- H2 caveat: NVD change history (decision 53)
+def nvd_history():
+    """For exploited 2021 CVEs, did NIST add or change CVSS, CWE or CPE after the KEV dateAdded?"""
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request, urlopen
+    out_dir = ROOT / "data" / "raw" / "nvd_history"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    c = pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["cve_id", "y", "pub_year", "kev_date_added"])
+    c = c[(c.pub_year == 2021) & (c.y == 1)].reset_index(drop=True)
+    failed, t0 = [], time.time()
+    for i, cve in enumerate(c.cve_id):
+        f = out_dir / f"{cve}.json"
+        if f.exists():
+            continue
+        for attempt in range(4):
+            try:
+                req = Request(f"https://services.nvd.nist.gov/rest/json/cvehistory/2.0?cveId={cve}",
+                              headers={"User-Agent": "student-research-script"})
+                with urlopen(req, timeout=60) as r:
+                    f.write_bytes(r.read())
+                break
+            except (HTTPError, URLError, TimeoutError) as e:
+                time.sleep(30 * (attempt + 1))
+                if attempt == 3:
+                    failed.append(f"{cve}: {e}")
+        time.sleep(6.5)                                   # public limit: 5 requests per 30 seconds
+        if i % 25 == 0:
+            print(f"{i}/{len(c)} fetched, {time.time() - t0:.0f}s", flush=True)
+    rows = []
+    for cve, kev in zip(c.cve_id, c.kev_date_added):
+        f = out_dir / f"{cve}.json"
+        if not f.exists():
+            continue
+        kev_day = pd.Timestamp(kev).tz_convert(None).normalize() if pd.Timestamp(kev).tzinfo else pd.Timestamp(kev).normalize()
+        r = {"cve_id": cve, "kev_date_added": kev_day.date().isoformat()}
+        for field, key in [("cvss", "CVSS"), ("cwe", "CWE"), ("cpe", "CPE")]:
+            r[f"{field}_after_kev"] = r[f"{field}_same_day"] = r[f"{field}_before_kev"] = False
+        for ch in json.loads(f.read_text()).get("cveChanges", []):
+            ch = ch.get("change", {})
+            if ch.get("sourceIdentifier") != "nvd@nist.gov":
+                continue
+            day = pd.Timestamp(ch.get("created")).tz_localize(None).normalize() if pd.Timestamp(ch.get("created")).tzinfo is None else pd.Timestamp(ch.get("created")).tz_convert(None).normalize()
+            types = " ".join(dt.get("type", "") for dt in ch.get("details", [])).upper()
+            for field, key in [("cvss", "CVSS"), ("cwe", "CWE"), ("cpe", "CPE")]:
+                if key in types:
+                    when = "after_kev" if day > kev_day else ("same_day" if day == kev_day else "before_kev")
+                    r[f"{field}_{when}"] = True
+        rows.append(r)
+    h = pd.DataFrame(rows)
+    h.to_csv(TAB / "h2_nvd_history_2021_positives.csv", index=False)
+    summ = {"exploited_2021": len(c), "histories_fetched": len(h), "failed": failed, "seconds": round(time.time() - t0)}
+    for field in ["cvss", "cwe", "cpe"]:
+        summ[f"share_{field}_changed_after_kev"] = float(h[f"{field}_after_kev"].mean())
+        summ[f"share_{field}_changed_same_day"] = float(h[f"{field}_same_day"].mean())
+    summ["share_any_changed_after_kev"] = float(h[[f"{x}_after_kev" for x in ["cvss", "cwe", "cpe"]]].any(axis=1).mean())
+    summ["share_any_nist_field_only_after_kev"] = float((h[[f"{x}_after_kev" for x in ["cvss", "cwe", "cpe"]]].any(axis=1)
+                                                         & ~h[[f"{x}_before_kev" for x in ["cvss", "cwe", "cpe"]]].any(axis=1)).mean())
+    (TAB / "h2_nvd_history_summary.json").write_text(json.dumps(summ, indent=2))
+    print(json.dumps(summ, indent=1))
+
+
+# ---------------------------------------------------------------- H2 caveat: per-field ablation (decision 53)
+def h2_fields():
+    from sklearn.preprocessing import OneHotEncoder
+    from src.cv import load_static
+    from src.features import FoldFeaturizer
+    from src.models import make_ridge
+    nvd = pd.read_parquet(ROOT / "data" / "processed" / "nvd_enrichment.parquet")
+    d = load_static().merge(nvd, on="cve_id", how="left")
+    nist = _nist_columns(d)
+    groups = {"CVSS only": ["nist_severity"] + [f"nist_{k}" for k in ["AV", "AC", "PR", "UI", "S", "C", "I", "A"]],
+              "CWE only": ["nist_cwe"], "CPE only": ["nist_cpe", "nist_cpe_application", "nist_cpe_os", "nist_cpe_hardware"],
+              "all NIST fields": list(nist.columns)}
+    tr, va = (d.pub_year < 2021).to_numpy(), (d.pub_year == 2021).to_numpy()
+    train, val = d[tr], d[va]
+    fe = FoldFeaturizer(use_text=True).fit(train)
+    XA_tr = sp.hstack([fe.transform_struct(train), fe.transform_text(train)], format="csr")
+    XA_va = sp.hstack([fe.transform_struct(val), fe.transform_text(val)], format="csr")
+    y = val.y.to_numpy()
+    scores = {"day-one only": make_ridge(1.0).fit(XA_tr, train.y).decision_function(XA_va)}
+    for g, cols in groups.items():
+        enc = OneHotEncoder(handle_unknown="ignore", min_frequency=30).fit(nist.loc[tr, cols])
+        Xtr = sp.hstack([XA_tr, enc.transform(nist.loc[tr, cols])], format="csr")
+        Xva = sp.hstack([XA_va, enc.transform(nist.loc[va, cols])], format="csr")
+        scores[g] = make_ridge(1.0).fit(Xtr, train.y).decision_function(Xva)
+    b = bootstrap_pr_auc(y, scores, n=1000, seed=42)
+    rows = []
+    for g in scores:
+        lo, hi = ci(b[g] - b["day-one only"])
+        rows.append({"features": g, "pr_auc": weighted_ap(y, scores[g]), "diff_vs_day_one": weighted_ap(y, scores[g]) - weighted_ap(y, scores["day-one only"]),
+                     "ci_lo": lo if g != "day-one only" else np.nan, "ci_hi": hi if g != "day-one only" else np.nan})
+    res = pd.DataFrame(rows); res.to_csv(TAB / "h2_per_field_2021.csv", index=False)
+    print(res.round(4).to_string(index=False))
+
+
+# ---------------------------------------------------------------- sensitivity extensions (decision 54)
+def sensitivity_extra():
+    s = load_scores()
+    sens = pd.read_csv(SC / "sensitivity_scores.csv.gz")
+    s = s.merge(sens, on="cve_id", how="left")
+    a_mask = ~s.updated_after_kev.astype(bool).to_numpy()
+    d_mask = (s.date_published < MATURITY).to_numpy()
+    runs = [("main ridge (frozen)", np.ones(len(s), bool), "ridge_cal"),
+            ("(a) without CNA records updated after KEV, retrained", a_mask, "ridge_a"),
+            ("(a) subset, frozen main ridge", a_mask, "ridge_cal"),
+            ("(b) hindsight phrases kept, retrained", np.ones(len(s), bool), "ridge_b"),
+            ("(c) reference features added, retrained", np.ones(len(s), bool), "ridge_c"),
+            ("(d) excluding last 3 months, frozen main ridge", d_mask, "ridge_cal")]
+    rows = []
+    for name, m, col in runs:
+        y, sc = s.y.to_numpy()[m], s[col].to_numpy()[m]
+        lo, hi = ci(bootstrap_pr_auc(y, {"x": sc}, n=1000, seed=42)["x"])
+        pr, base = weighted_ap(y, sc), y.mean()
+        rows.append({"run": name, "n": int(m.sum()), "positives": int(y.sum()), "base_rate": base, "pr_auc": pr, "ci_lo": lo, "ci_hi": hi,
+                     "lift_over_base_rate": pr / base, "roc_auc": roc_auc_score(y, sc)})
+    res = pd.DataFrame(rows); res.to_csv(TAB / "sensitivity_results_extended.csv", index=False)
+    print(res.round(4).to_string(index=False))
+    # H1 on the run (a) subset
+    sub = s[a_mask]; y = sub.y.to_numpy(); cv = sub.cvss_base_score.fillna(-1).to_numpy()
+    h = {}
+    for label, col in [("retrained ridge (a)", "ridge_a"), ("frozen main ridge", "ridge_cal")]:
+        b = bootstrap_pr_auc(y, {"r": sub[col].to_numpy(), "c": cv}, n=1000, seed=42)
+        lo, hi = ci(b["r"] - b["c"])
+        h[label] = {"point": weighted_ap(y, sub[col].to_numpy()) - weighted_ap(y, cv), "ci_lo": lo, "ci_hi": hi, "h1_holds_on_subset": bool(lo > 0)}
+    (TAB / "h1_on_subset_a.json").write_text(json.dumps(h, indent=2))
+    print(json.dumps(h, indent=1))
+    # share of exploited CVEs whose CNA record was updated after KEV listing, by year
+    c = pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["y", "pub_year", "updated_after_kev"])
+    share = c[c.y == 1].groupby("pub_year").agg(exploited=("y", "size"), cna_updated_after_kev=("updated_after_kev", "sum"))
+    share["share_pct"] = (100 * share.cna_updated_after_kev / share.exploited).round(1)
+    share.to_csv(TAB / "cna_updated_after_kev_by_year.csv")
+    print(share.to_string())
+
+
 if __name__ == "__main__":
-    {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival}[sys.argv[1]]()
+    {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival,
+     "nvd_history": nvd_history, "h2_fields": h2_fields, "sensitivity_extra": sensitivity_extra}[sys.argv[1]]()

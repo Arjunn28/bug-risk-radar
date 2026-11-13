@@ -272,13 +272,13 @@ Output: `src/features.py`, `src/evaluate.py`, baseline results table.
 Output: CV results table; best 2 to 3 models chosen for the test set.
 
 ### Phase 5: Final test, inference and hypotheses (Ch 5, 11, 13)
-- [ ] Retrain chosen models on 2010 to 2024; score 2025 to 2026 once
-- [ ] Bootstrap CIs; paired bootstrap for H1
-- [ ] H2 ablation on the H2 window (section 2), paired bootstrap
-- [ ] EPSS comparison with timing caveat
-- [ ] Cox model for H3; log-rank test across attack vectors
-- [ ] SHAP summary, top lasso words, tree rules
-- [ ] Sensitivity checks: label maturity, post-KEV updates, reference features added back
+- [x] Retrain chosen models on 2010 to 2024; score 2025 to 2026 once
+- [x] Bootstrap CIs; paired bootstrap for H1
+- [x] H2 ablation on the H2 window (section 2), paired bootstrap
+- [x] EPSS comparison with timing caveat
+- [x] Cox model for H3; log-rank test across attack vectors
+- [x] SHAP summary, top lasso words (tree rules wait for the Tier 2 pruned tree)
+- [x] Sensitivity checks: label maturity, post-KEV updates, reference features added back
 Output: results tables and final charts in `reports/`.
 
 ### Phase 6: Final report and packaging
@@ -404,8 +404,16 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 - declared_exploited now fires on 504 rows: 189 of 1,751 positives (10.8%) and 315 of 364,182 negatives (0.09%).
 - Phase 4 open issues: (1) ridge and lasso use the same features, so the final test has two near-twins plus one non-linear model. (2) XGBoost depth 8 and random forest min_samples_leaf=1 sit on the edge of what was tried; both extensions were adopted by the 0.003 rule. (3) Calibrated Brier is only about 2 to 4 percent better than the base-rate forecast. (4) The MLP hung once when run in the same process as XGBoost; fixed by separate processes (decision 42).
 - Phase 4 is pushed to origin main.
-- Phase 5 IN PROGRESS: pre-registration (decisions 45 to 51) committed before the test set was scored.
-- Next step: Phase 5 (final test), after Arjun reviews Phase 4. Phase 5 must touch 2025 to 2026 exactly once using `config/final_config.json`.
+- Phase 5 done (2026-11-12). Pre-registration commit 5839fc6 (pushed). Test set scored once by commit 9f64946 (scores in `reports/test_scores/test_scores.csv.gz`, sha256 924fd979...). Phase 5 commits after the pre-registration are local until Arjun approves a push.
+- Test set 2025 to 2026 (145,022 CVEs, 414 exploited, base rate 0.29%), PR-AUC with 95% CI: ridge 0.0457 (0.035 to 0.064), lasso 0.0379 (0.029 to 0.051), XGBoost 0.0163 (0.014 to 0.021), CVSS ranking 0.0137 (0.011 to 0.017), EPSS 0.0576 (0.038 to 0.084), random 0.0027. Ridge ROC-AUC 0.888 vs EPSS 0.663; ridge precision and recall at top 100 per month 0.062 and 0.343 vs EPSS 0.044 and 0.242. Ridge 2025 only 0.078, 2026 only 0.042, excluding last 3 months 0.055. XGBoost collapses in 2026 (0.009 vs 0.063 in 2025).
+- H1 HOLDS: ridge minus CVSS ranking = +0.032 PR-AUC (95% CI +0.021 to +0.050). Also holds on the sensitivity (a) subset.
+- H2 REJECTED as pre-registered: on 2021 (only qualifying year) NIST fields raise ridge PR-AUC from 0.088 to 0.109, difference +0.021 (95% CI +0.003 to +0.052). Per field: NIST CVSS alone +0.015 (CI excludes 0), CWE alone +0.008 and CPE alone -0.004 (CIs include 0). Caveat: NIST fields come from a current snapshot and may have been edited after KEV listing; the NVD change-history check could not be run (API too slow).
+- EPSS: 144,754 of 145,022 test CVEs scored (all positives); median gap from publish day to first EPSS score 1 day, 99.5% within 1 day, max 85 days.
+- Sensitivity (ridge, test): main 0.0457, lift 16.0x; (a) without CNA records updated after KEV 0.0282, lift 19.7x; (b) hindsight phrases kept 0.0544, lift 19.0x; (c) reference features added 0.0349, lift 12.2x; (d) excluding last 3 months 0.0549, lift 15.8x.
+- Finding: 48.2% of 2025 and 51.6% of 2026 exploited CVEs had their CNA record updated after KEV listing (40 to 65% in 2021 to 2024, under 10% before 2020).
+- H3 (exploited CVEs published 2022-01-01 onward, n=872): attack vector groups differ (log-rank p = 9.3e-05; median days to listing: local 0, no CNA vector 5.5, network 8.9, adjacent 63). Cox (concordance 0.67): has_vendor HR 2.13 (1.64 to 2.76), log vendor KEV in prior 365 days HR 1.14 per unit (1.08 to 1.20, proportional hazards violated, p < 0.001), local attack vector HR 1.28 (1.00 to 1.63), low privileges required HR 0.78 (0.62 to 0.98); CNA score and engineered flags not significant. The 2022 to 2024 check agrees.
+- Phase 5 open issues: (1) lasso words at C=1 include memorized fragments such as "1036 cve"; a minimum document frequency for the slide is a presentation choice to decide. (2) XGBoost degrades sharply in 2026. (3) Notebooks 04 and 05 not yet written; results live in `src/phase5.py` outputs. (4) The about 50% post-KEV CNA edit rate weakens any strict day-one claim.
+- Next step: Phase 6 (report and packaging), or Tier 2 extensions, after Arjun reviews Phase 5.
 
 ## 14. Decision log
 
@@ -462,3 +470,9 @@ What is new here: day-one CNA-only features on post-April 2026 data, an explicit
 | 49 | Reporting plan: ridge, lasso, XGBoost (Platt-calibrated), CVSS ranking, EPSS and random (seed 42, plus the mean of 20 draws): PR-AUC with stratified bootstrap 95% CI, ROC-AUC, precision and recall at top 100 per month, Brier (probability outputs only; EPSS Brier compares a 30-day probability with an ever-exploited label). Windows: full test, 2025 only, 2026 only, and excluding CVEs published in the 3 months before the cutoff (published before 2026-08-12). EPSS score = earliest daily score on or after the publish date, gap in days recorded, missing ranked last; EPSS uses post-publication signals, so it is a benchmark with a timing caveat | Per Arjun |
 | 50 | Sensitivity runs on the test set (ridge, PR-AUC with 95% CI), pre-specified and never used for model choice. Each retrains ridge with the frozen settings on 2010 to 2024: (a) CVEs whose CNA container was updated after KEV listing removed from training and test; (b) no hindsight masking (raw text and raw-text length); (c) reference features (log1p ref_count and ref_has_exploit_tag) added to the structured features; (d) label maturity, from the decision-49 window | Per Arjun |
 | 51 | Interpretability and H3 plan: lasso top 25 positive and top 15 negative TF-IDF terms from the final lasso; SHAP for the final XGBoost on a test sample of all positives plus 20,000 random negatives (seed 42); permutation importance of the structured columns for ridge on the test set (mean PR-AUC drop over 5 repeats, seed 42). H3: exploited CVEs published 2022-01-01 onward, duration = days_to_kev clipped at 0, all events observed. Kaplan-Meier by CNA attack vector with a log-rank test; Cox model (Efron ties, penalizer 0.01) on CNA CVSS parts, vendor_kev_365d, has_vendor and the six engineered flags; hazard ratios with 95% CI; proportional hazards checked with scaled Schoenfeld residuals. Known bias: 2025 to 2026 exploited CVEs are observed only if listed by the cutoff, so a 2022 to 2024 Cox fit is reported as a check | Per Arjun |
+| 52 | H2 window failures: every candidate year passes condition (a) (NIST analysis 99.9% or more for both labels). 2020 fails (b) on CWE (gap 9.7 points, 8.0 with extended feeds); 2022 fails (b) on CVSS (7.1) and CWE (13.5); 2023 fails (b) on CVSS (8.6) and CWE (13.7, 14.3 with extended feeds). Only 2021 qualifies | Per Arjun |
+| 53 | H2 caveat analyses, verdict unchanged (rejected as pre-registered): per-field ablation on 2021 (CVSS alone +0.0145, CI +0.005 to +0.028; CWE alone +0.0075, CI -0.005 to +0.028; CPE alone -0.0040, CI -0.013 to +0.007). The NVD change-history lookup was skipped: the API returned 3 of 215 histories in about 40 minutes (timeouts) | Per Arjun |
+| 54 | Every sensitivity run reported with PR-AUC, base rate, lift over base rate and ROC-AUC. H1 rerun on the run (a) subset holds (retrained ridge +0.020, CI +0.009 to +0.044; frozen ridge +0.012, CI +0.005 to +0.029) | Per Arjun. Run (a) halves the base rate, so raw PR-AUC alone misleads |
+| 55 | Finding reported on its own: share of exploited CVEs whose CNA record was updated after KEV listing is 48.2% for 2025 and 51.6% for 2026 | Per Arjun |
+| 56 | Implementation fixes with no effect on any pre-registered statistic: EPSS lookup rewritten with a hash index; the featurizer saved at scoring time (before optional extra columns existed) falls back to the default columns; Cox design drops the four *_missing indicators that duplicated 1 - has_cna_score; slide titles padded. H1 statistic identical after the rerun | Integrity of the record |
+| 57 | Verdicts: H1 holds; H2 rejected as pre-registered; H3 supported for vendor features and attack vector, not for CNA score or engineered flags | Pre-registered rules applied as written |

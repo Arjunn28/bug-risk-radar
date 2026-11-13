@@ -1,0 +1,5 @@
+attack_vector,n,median_days,listed_by_7d_pct,listed_by_30d_pct,listed_by_90d_pct,listed_by_365d_pct
+network,485,8.897426909722222,46.4,66.0,82.7,95.1
+local,128,0.0,66.4,75.0,83.6,96.1
+adjacent,13,63.44877554398148,30.8,38.5,53.8,92.3
+no CNA vector,245,5.45894550925926,51.4,60.8,67.3,89.0

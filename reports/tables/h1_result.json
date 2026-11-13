@@ -1,0 +1,10 @@
+{
+  "statistic": "PR-AUC(ridge) - PR-AUC(CVSS ranking), full test window",
+  "point": 0.03199880190174927,
+  "ci_lo": 0.021309791211096853,
+  "ci_hi": 0.04979688485841141,
+  "bootstrap_mean": 0.03384009725585615,
+  "resamples": 1000,
+  "seed": 42,
+  "h1_holds": true
+}
