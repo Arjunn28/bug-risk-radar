@@ -546,7 +546,7 @@ def sensitivity_extra():
     print(share.to_string())
 
 
-if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart"):
+if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart", "h2_hindsight_chart"):
     {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival,
      "nvd_history": nvd_history, "h2_fields": h2_fields, "sensitivity_extra": sensitivity_extra}[sys.argv[1]]()
 
@@ -790,6 +790,33 @@ def edited_chart():
     print(t.to_string(index=False))
 
 
-if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart"):
+# ---------------------------------------------------------------- H2 hindsight chart (decision 70)
+def h2_hindsight_chart():
+    """2021 PR-AUC difference vs day-one with 95% CI: today's snapshot vs NIST fields as of day 7 (saved table only)."""
+    r = pd.read_csv(TAB / "h2_point_in_time_day7.csv")
+    r = r[r.subset == "all 2021"]
+    groups = ["all NIST fields", "CVSS only", "CWE only", "CPE only"]
+    fig, ax = plt.subplots(figsize=(10.5, 5.6))
+    for k, (suffix, c, off, lab) in enumerate([("today's snapshot", BLUE, 0.16, "Today's NVD database"),
+                                               ("point in time", ORANGE, -0.16, "As it stood 7 days after publication")]):
+        for i, g in enumerate(groups):
+            row = r[r.features == f"{g}, {suffix}"].iloc[0]
+            y = len(groups) - 1 - i + off
+            ax.plot([row.ci_lo, row.ci_hi], [y, y], color=c, lw=2.6)
+            ax.plot([row.diff_vs_day_one], [y], "o", color=c, ms=9, mec=SURF, mew=1.5, label=lab if i == 0 else None)
+            ax.text(row.diff_vs_day_one, y + 0.07, f"{row.diff_vs_day_one:+.3f}", ha="center", va="bottom", fontsize=10, color=INK2)
+    ax.axvline(0, color=INK2, lw=1.2)
+    ax.set_yticks(range(len(groups))); ax.set_yticklabels([g.replace("all NIST fields", "All NIST fields").replace(" only", "") for g in groups[::-1]])
+    ax.set_xlabel("PR-AUC change from adding NIST fields to the day-one model (2021, 95% CI)")
+    ax.grid(axis="y", visible=False); ax.legend(frameon=False, loc="lower right")
+    ax.set_xlim(min(r.ci_lo.min(), -0.04) - 0.005, r.ci_hi.max() + 0.015)
+    ax.set_ylim(-0.5, len(groups) - 0.5)
+    ax.set_title("NIST data looks useful today, not on the day it mattered", pad=28)
+    ax.text(0, 1.012, "Ridge trained on 2010 to 2020, scored on 2021 CVEs (215 exploited). Right of the line means NIST helped.",
+            transform=ax.transAxes, fontsize=10, color=INK2)
+    save(fig, "slide_h2_hindsight")
+
+
+if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart", "h2_hindsight_chart"):
     {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis, "shap_chart": shap_chart,
-     "budget_chart": budget_chart, "edited_chart": edited_chart}[sys.argv[1]]()
+     "budget_chart": budget_chart, "edited_chart": edited_chart, "h2_hindsight_chart": h2_hindsight_chart}[sys.argv[1]]()
