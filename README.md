@@ -134,7 +134,15 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/04_final_test.ipyn
 jupyter nbconvert --to notebook --execute --inplace notebooks/05_survival.ipynb
 ```
 
-`python -m src.phase5 nvd_history` (the NVD change-history lookup for the H2 caveat) is optional: the public API was too slow to finish, so the published results skip it.
+**7. NVD change history for the H2 robustness check (optional, secondary).** Put a free NVD API key in a file named `.env` in the repo root as `NVD_API_KEY=...`. The file is git-ignored and the key is never printed.
+
+```bash
+python -m src.nvd_history stage_a        # 215 exploited 2021 CVEs, about 4 minutes
+python -m src.nvd_history stage_b_fetch  # every NIST change from 2021-01-01 to 2022-01-08, under a minute
+python -m src.nvd_history stage_b        # NIST fields as they stood 7 days after publication, then the H2 rerun
+python -m src.phase5 budget_chart
+python -m src.phase5 edited_chart
+```
 
 ## OpenMP note
 

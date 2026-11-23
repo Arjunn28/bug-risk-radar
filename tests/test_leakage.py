@@ -249,3 +249,32 @@ def test_pretty_feature_labels_are_plain():
     assert pretty_feature("cross site") == 'Word: "cross site"'
     for raw in ["cat__vendor_f_apple", "std__cvss_score_f", "bin__flag_vpn", "cat__cwe_first_CWE-79", "cat__pub_month_s_5"]:
         assert "__" not in pretty_feature(raw)
+
+
+def test_cvss_calculators_match_reference_scores():
+    from src.nvd_history import cvss2_score, cvss3_score
+    assert cvss3_score("AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H") == 9.8
+    assert cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H") == 10.0
+    assert cvss3_score("AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H") == 7.8
+    assert cvss3_score("AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N") == 6.1
+    assert cvss2_score("AV:N/AC:M/Au:N/C:C/I:C/A:C") == 9.3
+    assert cvss2_score("AV:N/AC:L/Au:N/C:P/I:P/A:P") == 7.5
+    assert cvss2_score("(AV:N/AC:L/Au:N/C:N/I:N/A:P)") == 5.0
+
+
+def test_reconstruct_respects_cutoff_and_removals():
+    from src.nvd_history import reconstruct
+    ev = [
+        {"created": "2021-03-01T10:00:00", "details": [
+            {"action": "Added", "type": "CVSS V3.1", "newValue": "NIST AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+            {"action": "Added", "type": "CWE", "newValue": "NIST CWE-79"},
+            {"action": "Added", "type": "CPE Configuration", "newValue": "OR\n *cpe:2.3:a:acme:app:1.0:*:*:*:*:*:*:*"}]},
+        {"created": "2021-03-20T10:00:00", "details": [
+            {"action": "Changed", "type": "CWE", "oldValue": "NIST CWE-79", "newValue": "NIST CWE-787"},
+            {"action": "Added", "type": "CPE Configuration", "newValue": "OR\n *cpe:2.3:o:acme:os:2:*:*:*:*:*:*:*"}]},
+    ]
+    early = reconstruct(ev, pd.Timestamp("2021-03-08"))
+    assert early["nvd_cvss_score"] == 9.8 and early["nvd_cwe"] == "CWE-79" and early["nvd_cpe_parts"] == "a"
+    late = reconstruct(ev, pd.Timestamp("2021-04-01"))
+    assert late["nvd_cwe"] == "CWE-787" and late["nvd_cpe_parts"] == "a|o"
+    assert reconstruct(ev, pd.Timestamp("2021-02-01"))["nvd_cvss_version"] is None

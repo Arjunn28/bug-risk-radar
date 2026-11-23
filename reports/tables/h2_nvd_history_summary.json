@@ -1,0 +1,19 @@
+{
+  "exploited_2021": 215,
+  "histories": 215,
+  "with_any_nist_event": 215,
+  "share_any_field_changed_after_kev": 0.7953488372093023,
+  "share_any_field_changed_same_day_as_kev": 0.009302325581395349,
+  "share_first_nist_field_only_after_kev": 0.023255813953488372,
+  "share_no_nist_field_before_kev_listing": 0.027906976744186046,
+  "share_cvss_changed_after_kev": 0.08837209302325581,
+  "share_cvss_changed_same_day": 0.004651162790697674,
+  "share_cvss_set_before_kev": 0.9720930232558139,
+  "share_cwe_changed_after_kev": 0.5116279069767442,
+  "share_cwe_changed_same_day": 0.004651162790697674,
+  "share_cwe_set_before_kev": 0.9348837209302325,
+  "share_cpe_changed_after_kev": 0.6093023255813953,
+  "share_cpe_changed_same_day": 0.009302325581395349,
+  "share_cpe_set_before_kev": 0.9720930232558139,
+  "seconds": 212
+}

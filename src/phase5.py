@@ -546,7 +546,7 @@ def sensitivity_extra():
     print(share.to_string())
 
 
-if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart"):
+if __name__ == "__main__" and sys.argv[1] not in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart"):
     {"epss": epss, "metrics": metrics, "h2": h2, "sensitivity": sensitivity, "interpret": interpret, "survival": survival,
      "nvd_history": nvd_history, "h2_fields": h2_fields, "sensitivity_extra": sensitivity_extra}[sys.argv[1]]()
 
@@ -733,5 +733,63 @@ def shap_chart():
     print("\n".join(f"{n:40s} <- {r}" for n, r in zip(pretty, names[order])))
 
 
-if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart"):
-    {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis, "shap_chart": shap_chart}[sys.argv[1]]()
+# ---------------------------------------------------------------- budget and edited-after-listing charts (decision 66)
+def budget_chart():
+    """Recall at a monthly review budget of 25 to 500 CVEs, from the saved test scores (no refits)."""
+    s = load_scores()
+    ms = methods(s)
+    ks = list(range(25, 501, 25))
+    curves = {"Bug Risk Radar (ridge)": ms["ridge"][0], "EPSS": ms["EPSS"][0], "CVSS ranking": ms["CVSS ranking"][0]}
+    out = {}
+    for name, sc in curves.items():
+        pr = [topk_per_month(s, sc, k) for k in ks]
+        out[name] = {"recall": [round(r, 4) for _, r in pr], "precision": [round(p, 4) for p, _ in pr]}
+    rnd = [[topk_per_month(s, np.random.default_rng(42 + i).random(len(s)), k) for k in ks] for i in range(20)]
+    out["Random"] = {"recall": [round(float(np.mean([d[j][1] for d in rnd])), 4) for j in range(len(ks))],
+                     "precision": [round(float(np.mean([d[j][0] for d in rnd])), 4) for j in range(len(ks))]}
+    data = {"title": "The 100-bug budget", "budgets_per_month": ks, "methods": out, "test_rows": int(len(s)),
+            "exploited": int(s.y.sum()), "months": int(s.assign(m=s.pub_year * 100 + s.pub_month).m.nunique()),
+            "test_window": "CVEs published 2025-01-01 to 2026-11-12",
+            "note": "Recall = share of the test set's exploited CVEs found in the top k CVEs of each month. "
+                    "EPSS uses information from after publication; random is the mean of 20 draws."}
+    (TAB / "budget_curve.json").write_text(json.dumps(data, indent=2))
+    fig, ax = plt.subplots(figsize=(10.5, 6.2))
+    sty = {"Bug Risk Radar (ridge)": (BLUE, "-", 2.8), "EPSS": (GREEN, "-", 2.2), "CVSS ranking": (GRAY, "-", 2.2), "Random": (GRAY, ":", 2.0)}
+    j = ks.index(100)
+    for name, (c, ls, lw) in sty.items():
+        r = np.array(out[name]["recall"]) * 100
+        ax.plot(ks, r, color=c, ls=ls, lw=lw, marker="o" if ls == "-" else None, ms=4, label=f"{name}: {r[j]:.0f}% at 100")
+        ax.plot([100], [r[j]], "o", color=c, ms=8, mec=SURF, mew=1.5)
+    ax.axvline(100, color=ORANGE, lw=1.6, ls="--")
+    ax.text(103, 97, "100 per month", color=INK2, fontsize=10, va="top")
+    ax.set_xlim(0, 510); ax.set_ylim(0, 100)
+    ax.set_xlabel("Monthly review budget (CVEs looked at per month)"); ax.set_ylabel("Exploited CVEs caught (%)")
+    ax.legend(frameon=False, loc="upper right")
+    ax.set_title("The 100-bug budget: how many exploited bugs each method catches", pad=28)
+    ax.text(0, 1.012, f"Test set 2025 to 2026: {int(s.y.sum())} exploited among {len(s):,} CVEs. EPSS uses information from after publication.",
+            transform=ax.transAxes, fontsize=10, color=INK2)
+    save(fig, "slide_100_bug_budget")
+    print(json.dumps({k: {"recall_at_100": v["recall"][j], "recall_at_50": v["recall"][1], "recall_at_250": v["recall"][9]} for k, v in out.items()}, indent=1))
+
+
+def edited_chart():
+    """Share of exploited CVEs whose CNA record changed after KEV listing, by year (saved table)."""
+    t = pd.read_csv(TAB / "cna_updated_after_kev_by_year.csv")
+    t = t[t.pub_year >= 2012]
+    fig, ax = plt.subplots(figsize=(11, 5.6))
+    cols = [BLUE if y <= 2024 else "#9ec5f4" for y in t.pub_year]
+    ax.bar(t.pub_year.astype(int), t.share_pct, color=cols, width=0.7)
+    for y, r in zip(t.pub_year, t.itertuples()):
+        ax.text(int(y), r.share_pct + 1, f"{r.share_pct:.0f}%", ha="center", va="bottom", fontsize=10, color=INK2)
+    ax.set_xticks(range(2012, 2027, 2)); ax.set_ylim(0, 80); ax.grid(axis="x", visible=False)
+    ax.set_ylabel("Exploited CVEs whose CNA record\nchanged after KEV listing (%)")
+    ax.set_title("Edited after listing: half of recent exploited CVEs changed after KEV", pad=28)
+    ax.text(0, 1.012, "CNA record update date later than the KEV date added. Light bars (2025, 2026) can still rise.",
+            transform=ax.transAxes, fontsize=10, color=INK2)
+    save(fig, "slide_edited_after_listing")
+    print(t.to_string(index=False))
+
+
+if __name__ == "__main__" and sys.argv[1] in ("lasso_chart", "epss_compare", "xgb_diagnosis", "shap_chart", "budget_chart", "edited_chart"):
+    {"lasso_chart": lasso_chart, "epss_compare": epss_compare, "xgb_diagnosis": xgb_diagnosis, "shap_chart": shap_chart,
+     "budget_chart": budget_chart, "edited_chart": edited_chart}[sys.argv[1]]()

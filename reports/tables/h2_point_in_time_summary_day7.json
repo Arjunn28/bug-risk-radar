@@ -1,0 +1,10 @@
+{
+  "days_after_publication": 7,
+  "cves_2021": 20177,
+  "positives_2021": 215,
+  "positives_listed_within_window": 8,
+  "cves_with_nist_history_events": 20003,
+  "score_calculator_matches_snapshot": 1.0,
+  "pit_vector_parts_equal_today_where_both": 0.9751946267745383,
+  "share_with_nist_cvss_by_day": 0.6495019081131982
+}

@@ -1,0 +1,3 @@
+label,cvss_now,cvss_pit,cwe_now,cwe_pit,cpe_now,cpe_pit
+exploited,100.0,59.5,71.6,48.8,100.0,59.5
+not exploited,100.0,65.0,70.6,46.6,100.0,65.0
