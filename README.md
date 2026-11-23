@@ -2,7 +2,8 @@
 
 Predicting which software bugs attackers will exploit, on day one.
 
-Course project for INF 397 Introduction to Machine Learning (UT Austin, Fall 2026). Individual project by Arjun Abbimutt Nagendra Kumar.
+Course project for Machine Learning (UT Austin, Fall 2026)
+- Arjun Abbimutt Nagendra Kumar.
 
 ## Problem
 
