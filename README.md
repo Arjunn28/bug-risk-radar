@@ -128,7 +128,7 @@ once, after every setting was frozen. The main measure is PR-AUC, because exploi
 
 None of these raised an error. Each one would have bent the results.
 
-- **Hindsight wording.** Some descriptions are rewritten after an attack. Apple's say "Apple is aware of
+- **Hindsight wording.** Some descriptions say the bug is already being attacked, either when published or in a later edit. Apple's say "Apple is aware of
   a report that this issue may have been exploited." Words like "wild" (as in "exploited in the wild")
   give the answer away. I first removed only the phrases, but the model learned the leftover "Apple is"
   and its validation score more than doubled. I now remove the whole sentence, using the same rule as a
@@ -201,7 +201,7 @@ then controlled false discoveries at 5% (Benjamini-Hochberg). 411 words passed.
 are exploited, 47% of the 100 with "actively" and 36% of the 163 with "aware." Below them are real
 day-one words such as "elevation," "microsoft" and "windows."
 
-**In plain words.** Some descriptions are updated after an attack to say so. A model trained on them
+**In plain words.** Some descriptions already say the bug is being attacked. A model trained on them
 would be reading the answer, so I remove those sentences first.
 
 ### 5. Half of recent exploited bugs were edited after listing
