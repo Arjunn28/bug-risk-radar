@@ -16,3 +16,6 @@ data/processed/*.parquet
 *.pkl
 *.pt
 *.zip
+
+# secrets (NVD API key)
+.env
