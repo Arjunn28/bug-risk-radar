@@ -2,14 +2,17 @@
 
 **Can we tell which software bugs attackers will use, on the day they are published?**
 
+**Short answer: yes, partly.** With a budget of 100 new bugs a month, Bug Risk Radar catches 34% of the
+bugs attackers used, against 17% when sorting by severity.
+
 Arjun Abbimutt Nagendra Kumar · UT Austin · Fall 2026
 
 ---
 
 ## Background
 
-Every software bug that matters gets a public ID, a **CVE**. About 48,000 CVEs were published in 2025,
-more than 130 every day. Security teams cannot fix them all at once, so they have to choose.
+Every software bug that matters gets a public ID, a **CVE**. About 48,000 CVEs were published in 2025
+(48,150 are in my data), more than 130 every day. Security teams cannot fix them all at once, so they have to choose.
 
 Only a tiny share is ever used in a real attack. In my data, 1,751 of 365,933 CVEs published since 2010
 (0.48%, about 1 in 200) are on CISA's list of bugs known to be exploited. The hard part is finding that
@@ -21,7 +24,8 @@ could be, not how likely anyone is to attack it.
 Many teams also relied on NIST's National Vulnerability Database (**NVD**), which adds its own severity
 score, weakness type and product list to each CVE. On April 15, 2026 NIST moved to risk-based triage:
 roughly 80% of new CVEs no longer get that extra data, and about 29,000 waiting CVEs were set to "Not
-Scheduled." Most new bugs now arrive with only a short description, a vendor, a product and sometimes
+Scheduled" ([CSA research note](https://labs.cloudsecurityalliance.org/research/csa-research-note-nist-nvd-enrichment-overhaul-20260429-csa/)).
+Most new bugs now arrive with only a short description, a vendor, a product and sometimes
 the reporting organization's own score.
 
 The question: **using only what is known on the day a bug is published, can a model pick out the bugs
@@ -50,6 +54,23 @@ attackers will use, and how much does NIST's extra data really add?**
 | SHAP | SHapley Additive exPlanations | A way to split one prediction into the push from each input |
 | MLP | Multilayer perceptron | A small neural network |
 | XGBoost | eXtreme Gradient Boosting | A library that builds many small decision trees, each one fixing the mistakes of the last |
+| CI | Confidence interval | A range that shows how sure a number is. A 95% CI that does not include zero means the difference is unlikely to be chance |
+
+### Methods in plain words
+
+- **Ridge and lasso.** Logistic regression that predicts a yes or no answer, with a penalty that keeps
+  word weights small. Ridge shrinks all weights; lasso sets most of them to exactly zero, which leaves a
+  readable list of words.
+- **Paired bootstrap.** Redraw the test bugs at random 1,000 times (exploited and other bugs drawn
+  separately) and score two methods on the same draws each time. The spread of the differences gives the
+  95% CI.
+- **Kaplan-Meier curve.** The share of bugs that have reached the KEV list by each day after
+  publication.
+- **Log-rank test.** Checks whether Kaplan-Meier curves for different groups differ by more than chance.
+- **Cox model.** A regression for time until an event, here listing on KEV, that can use several inputs
+  at once.
+- **Hazard ratio.** The Cox model's effect size. 2 means a bug with that trait is listed at twice the
+  rate; 1 means no effect.
 
 ## Hypotheses
 
@@ -57,7 +78,7 @@ attackers will use, and how much does NIST's extra data really add?**
 |---|---|---|---|
 | **H1** | A model that sees only day-one information beats sorting by CVSS severity | Trained on 2010 to 2024, then scored all 145,022 CVEs from 2025 to 2026 once. Paired bootstrap (1,000 resamples) of the PR-AUC difference, ridge model minus CVSS ranking, written down before the test set was scored | **Supported.** Ridge beats CVSS ranking by +0.032 PR-AUC (95% CI +0.021 to +0.050) |
 | **H2** | NIST's extra data (CVSS, CWE, CPE) does not improve the day-one model | 2021 only, the one year where NIST coverage did not depend on whether a bug was exploited. The same ridge model with and without NIST fields, paired bootstrap. Then repeated with NIST fields rebuilt from the NVD change history as they stood 7 days after publication | **Rejected on today's database; holds when NIST data is measured as it stood a week after publication.** Today's database: +0.021 PR-AUC (95% CI +0.003 to +0.052). A week after publication: -0.010 (95% CI -0.032 to +0.011) |
-| **H3** | Among exploited bugs, day-one features predict how fast a bug reaches the KEV list | 872 exploited CVEs published from 2022 on. Kaplan-Meier curves by attack vector with a log-rank test, then a Cox model | **Supported.** Attack vectors differ (log-rank p = 9.3e-05) and a named vendor doubles the listing rate (hazard ratio 2.13, 95% CI 1.64 to 2.76). The CNA score and keyword flags add nothing |
+| **H3** | Among exploited bugs, day-one features predict how fast a bug reaches the KEV list | 872 exploited CVEs published from 2022 on. Kaplan-Meier curves by attack vector with a log-rank test, then a Cox model | **Supported.** Attack vectors differ (log-rank p = 9.3e-05) and a named vendor doubles the listing rate (hazard ratio 2.13, 95% CI 1.64 to 2.76). The CNA score and keyword flags show no clear effect |
 
 ## The data
 
@@ -70,9 +91,42 @@ Everything is public and free. All sources were downloaded on the same day, 2026
 | [NVD feeds](https://github.com/fkie-cad/nvd-json-data-feeds) and the NVD change-history API | NIST's added CVSS, CWE and CPE, plus a record of every change NIST made | Only for H2, never for the main model |
 | [EPSS](https://www.first.org/epss/) | FIRST's daily exploitation probability for each CVE | A benchmark only, never a feature. It uses information from after publication |
 
+## How the model works
+
+**Bug Risk Radar** is a ridge logistic regression. For each new CVE it reads:
+
+- the description as TF-IDF word and word-pair weights, after removing sentences that announce an attack;
+- the CNA's own CVSS parts (score, attack vector, privileges required, user interaction and the rest);
+- the vendor and the CNA;
+- engineered flags such as "remote" and "unauthenticated", plus the description length and counts of
+  affected products and versions;
+- the vendor's activity in the last 365 days: how many of its CVEs were published and how many reached the
+  KEV list before this bug came out.
+
+I tried six models: ridge, lasso, Naive Bayes, random forest, XGBoost and an MLP on sentence embeddings.
+I compared them with four baselines: random order, sorting by CVSS, a logistic model on the structured
+fields only and a linear probability model.
+
+Testing respects time. Each model trains on earlier years and is scored on the next year, five times
+(2020 to 2024), so no model ever sees the future. The 2025 to 2026 CVEs were locked away and scored
+once, after every setting was frozen. The main measure is PR-AUC, because exploited bugs are rare.
+
+| Model | Mean PR-AUC, 5 yearly folds |
+|---|---|
+| Ridge (Bug Risk Radar) | 0.0754 |
+| Lasso | 0.0707 |
+| XGBoost | 0.0523 |
+| Random forest | 0.0481 |
+| MLP on embeddings | 0.0422 |
+| Logistic, structured fields only (baseline) | 0.0374 |
+| Naive Bayes | 0.0331 |
+| CVSS ranking (baseline) | 0.0147 |
+| Linear probability model (baseline) | 0.0131 |
+| Random (baseline) | 0.0071 |
+
 ## Traps I found
 
-Each of these made the model look better than it really was, or would have hidden a real result.
+None of these raised an error. Each one would have bent the results.
 
 - **Hindsight wording.** Some descriptions are rewritten after an attack. Apple's say "Apple is aware of
   a report that this issue may have been exploited." Words like "wild" (as in "exploited in the wild")
@@ -88,9 +142,9 @@ Each of these made the model look better than it really was, or would have hidde
 - **The vendor placeholder bug.** Many records give the vendor as "n/a". My cleanup stripped the slash
   before checking for placeholders, so "n a" became one huge fake vendor. After the fix, 35.3% of CVEs
   have no usable vendor.
-- **Records edited after listing.** About half of recently exploited CVEs had their CNA record changed
-  after they reached the KEV list (48% for 2025, 52% for 2026). So my "day-one" text is often a later
-  version. Training without those records, the model still found exploited bugs 19.7 times better than
+- **Records edited after listing.** About half of recently exploited CVEs had their CNA record changed in
+  some way (description, references or other fields) after they reached the KEV list (48% for 2025, 52%
+  for 2026). So the record I train on is often a later version. Training without those records, the model still found exploited bugs 19.7 times better than
   chance, against 16.0 times for the main model.
 - **NIST edits after listing.** For the 215 exploited CVEs of 2021, NIST changed at least one field after
   the KEV date for 79.5% of them (CWE 51%, CPE 61%, CVSS 9%). That is why H2 had to be rechecked with
@@ -114,7 +168,9 @@ haystack.
 
 ![exploit rate by severity](reports/figures/slide_exploit_rate_by_cna_cvss_band.png)
 
-**What I did.** Grouped 2010 to 2024 CVEs by the CNA's own severity score.
+**What I did.** Grouped 2010 to 2024 CVEs by the CNA's own severity score. The four severity bands
+cover only CVEs where the CNA gave a score; the gray bar is the 146,729 CVEs with no CNA score (0.62%
+exploited).
 
 **What it shows.** Low 0.09%, Medium 0.19%, High 0.77% and Critical 2.48% exploited.
 
@@ -131,8 +187,8 @@ publication to listing, using a Kaplan-Meier curve.
 **What it shows.** Of the 458 exploited bugs, the median reached the list in 11.7 days. 47% were listed
 within 7 days, 59% within 30 and 89% within a year.
 
-**In plain words.** When a bug gets attacked, it usually happens fast. A warning is only useful if it
-comes on day one.
+**In plain words.** When a bug gets attacked, it usually happens fast. A warning is most useful when it
+comes early, ideally on day one.
 
 ### 4. Some words give the answer away
 
@@ -154,7 +210,8 @@ would be reading the answer, so I remove those sentences first.
 
 **What I did.** For each exploited CVE, compared the CNA's last update date with the KEV listing date.
 
-**What it shows.** 6% of exploited 2019 bugs were changed after listing. For 2022 and 2023 it is 65%,
+**What it shows.** 6% of exploited 2019 bugs had their CNA record changed in some way (description,
+references or other fields) after listing. For 2022 and 2023 it is 65%,
 and for 2025 and 2026 it is 48% and 52% so far.
 
 **In plain words.** The record I see today is often not the one a defender saw on day one. I tested
@@ -168,10 +225,10 @@ training without these records and the model held up.
 method and counted how many exploited bugs landed there.
 
 **What it shows.** Bug Risk Radar catches 34% of the exploited bugs, EPSS 24%, CVSS ranking 17% and a
-random pick 2%.
+random pick 2%. The lead over EPSS is significant: +10.1 percentage points (95% CI +3.9 to +15.7).
 
 **In plain words.** A team that can look at 100 new bugs a month finds twice as many attacked bugs with
-this model as with severity, and more than with EPSS, which already knows what happened after
+this model as with severity, and more than with EPSS even though EPSS uses information from after
 publication.
 
 ### 7. Bug Risk Radar beats severity on bugs it has never seen (H1)
@@ -181,9 +238,9 @@ publication.
 **What I did.** Drew precision-recall curves for the 145,022 test CVEs (414 exploited).
 
 **What it shows.** PR-AUC: Bug Risk Radar 0.046 (95% CI 0.035 to 0.064), CVSS ranking 0.014, random
-0.003. EPSS reaches 0.058 because it is very sure about its top few picks, but its ROC-AUC is 0.663
-against 0.888 for Bug Risk Radar. The paired difference with CVSS ranking is +0.032 (95% CI +0.021 to
-+0.050), so H1 holds.
+0.003. EPSS reaches 0.058, but the gap with Bug Risk Radar is not significant (-0.012, 95% CI -0.040
+to +0.014). Its ROC-AUC is 0.663 against 0.888 for Bug Risk Radar. The paired difference with CVSS
+ranking is +0.032 (95% CI +0.021 to +0.050), so H1 holds.
 
 **In plain words.** On bugs it never saw, the model is more than three times as good as severity on the
 main measure, and it ranks the bulk of bugs better than EPSS.
@@ -199,8 +256,9 @@ with the fields rebuilt from NIST's change history as they stood 7 days after ea
 a week after publication it adds -0.010 (95% CI -0.032 to +0.011). At that point only 65% of 2021 CVEs
 had a NIST score at all.
 
-**In plain words.** NIST's data only looks helpful because we see it with hindsight. On the day a
-defender needed it, it was often not there yet.
+**In plain words.** When NIST had scored a bug, its score helped a little (+0.012 among bugs NIST had
+scored by day 7). But a week after publication, a third of 2021 bugs had no NIST data yet, so on the day
+it mattered NIST added nothing.
 
 ### 9. Local bugs are listed fastest
 
@@ -211,10 +269,11 @@ listing for each attack vector and compared them with a log-rank test. Then fit 
 
 **What it shows.** Median days to listing: local 0, no CNA vector 5.5, network 8.9 and adjacent 63
 (only 13 bugs). The groups differ (p = 9.3e-05). In the Cox model a bug with a named vendor is listed
-about twice as fast (hazard ratio 2.13).
+about twice as fast (hazard ratio 2.13), and the vendor's KEV activity in the last 365 days speeds it up
+further (hazard ratio 1.14 per log unit, 95% CI 1.08 to 1.20).
 
-**In plain words.** Local bugs, often used to take over a machine after getting in, are listed the
-same day. Who makes the software matters more than how severe the bug looks.
+**In plain words.** Bugs with a named vendor, especially one attackers recently targeted, get listed
+faster. The severity score says nothing about speed.
 
 ## Conclusion
 
@@ -230,7 +289,7 @@ estimate rather than a final answer.
 - **KEV labels are incomplete.** A bug that is not on the list may still have been attacked. "Not
   exploited" really means "not known to be exploited."
 - **Day-one text is only approximately day one.** The CVE List is a current copy, and about half of
-  recently exploited records were edited after listing. I remove hindsight sentences and tested
+  recently exploited records were changed in some way after listing. I remove hindsight sentences and tested
   training without edited records, but I cannot recover the original text.
 - **H2 rests on one year.** Only 2021 passed the fairness rule (215 exploited bugs), so the intervals are
   wide. In the point-in-time check the model was trained on years with full NIST data, so the 35% of
@@ -244,11 +303,20 @@ estimate rather than a final answer.
 - **The Cox model breaks one assumption.** Vendor history violates proportional hazards (p below 0.001),
   so its hazard ratio is an average over time, not a constant effect.
 
+## What is next
+
+- Score each day's new CVEs automatically and publish the ranked list.
+- Check the labels against other lists of exploited bugs, such as CIRCL and ENISA, since KEV misses some.
+- Retrain every month so the model keeps up with drift, like the 2026 shift in which organizations
+  publish CVEs.
+
 ## How to reproduce
 
 I ran this on Python 3.14 on an Apple Silicon Mac with 16 GB of RAM. Raw data is not in the repo; the
 download scripts fetch it. `data/processed/sample_cves.parquet` (5,000 rows: all 512 exploited CVEs from
-2021 to 2023 plus 4,488 random others) is a small sample to look at.
+2021 to 2023 plus 4,488 random others) is a small sample to look at. The sources change every day (new CVEs,
+new KEV entries and NIST edits), so a fresh download gives slightly different numbers than my
+2026-11-12 snapshot.
 
 ```bash
 git clone https://github.com/Arjunn28/bug-risk-radar.git
