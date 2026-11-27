@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 import joblib
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 import numpy as np
 import pandas as pd
 
@@ -117,13 +118,16 @@ def lasso_text():
     scores = np.asarray(tfidf.transform(te.text_main) @ coef).ravel()
     pct_grid = np.round(np.arange(0, 100.5, 0.5), 1)
     raw = pd.read_parquet(ROOT / "data" / "processed" / "cves.parquet", columns=["cve_id", "description", "y", "pub_year", "assigner"])
-    ex_ids = {"log4shell": "CVE-2021-44228", "exploited": "CVE-2025-53770"}
+    # examples come only from the 2025 to 2026 test set (never seen in training)
+    ex_ids = {"sharepoint": "CVE-2025-53770", "citrixbleed2": "CVE-2025-5777"}
     # typical non-exploited example: a 2025 Wordfence cross-site scripting CVE closest to the median text score
     te_s = te.assign(text_score=scores)
     cand = te_s[(te_s.y == 0) & (te_s.pub_year == 2025)]
     cand = cand[(cand.assigner == "Wordfence") & cand.description.str.contains("Cross-Site Scripting")]
     ex_ids["typical"] = cand.iloc[(cand.text_score - np.median(scores)).abs().argsort()].cve_id.iloc[0]
-    examples = {k: {"id": v, "text": raw.set_index("cve_id").description[v]} for k, v in ex_ids.items()}
+    ri = raw.set_index("cve_id")
+    assert all(ri.pub_year[v] >= 2025 for v in ex_ids.values())
+    examples = {k: {"id": v, "exploited": bool(ri.y[v]), "text": ri.description[v]} for k, v in ex_ids.items()}
     out = {
         "note": "Text-only demo of the frozen lasso (TF-IDF of the masked description). The full model also uses the CNA score, vendor and more.",
         "n_docs": n_docs, "sublinear_tf": True, "ngram_range": [1, 2], "token_pattern": "(?u)\\b\\w\\w+\\b", "lowercase": True,
@@ -133,9 +137,48 @@ def lasso_text():
                     "sentence_split": SENT_SPLIT.pattern, "connector": CONNECTOR_RE.pattern},
         "percentiles": {"pct": pct_grid.tolist(), "score": [float(x) for x in np.percentile(scores, pct_grid)]},
         "test_set": "CVEs published 2025-01-01 to 2026-11-12", "examples": examples,
+        # display only: the reader hides stop words and terms in fewer than 50 training documents
+        "display": {"stop_words": sorted(ENGLISH_STOP_WORDS), "min_df": 50},
     }
     (ASSETS / "lasso_text.json").write_text(json.dumps(out, separators=(",", ":")))
     return out, scores
+
+
+def og_image():
+    """1200 x 630 social preview built from the saved budget curve (reports/tables/budget_curve.json)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    curve = json.loads((TAB / "budget_curve.json").read_text())
+    ks = curve["budgets_per_month"]
+    lines = [("Bug Risk Radar (ridge)", "Bug Risk Radar", "#d9480f", 4.0), ("EPSS", "EPSS", "#6b7280", 2.4),
+             ("CVSS ranking", "Sorting by severity", "#9aa0a8", 2.4), ("Random", "Random", "#c4c7cc", 2.0)]
+    fig = plt.figure(figsize=(12, 6.3), dpi=100, facecolor="#faf8f4")
+    fig.text(0.055, 0.86, "You can fix 100. Which 100?", fontsize=40, family="serif", color="#17191e")
+    fig.text(0.055, 0.78, "Share of exploited 2025 to 2026 bugs caught, by bugs reviewed per month",
+             fontsize=17, color="#4c525d")
+    ax = fig.add_axes([0.075, 0.12, 0.64, 0.6], facecolor="#faf8f4")
+    j = ks.index(100)
+    for key, name, color, lw in lines:
+        r = curve["methods"][key]["recall"]
+        ax.plot(ks, [100 * x for x in r], color=color, lw=lw, label=name)
+    ax.legend(loc="upper left", fontsize=14, frameon=True, facecolor="#faf8f4", edgecolor="none", framealpha=1, labelcolor="#17191e").set_zorder(5)
+    ax.grid(False)
+    ax.axvline(100, color="#17191e", lw=1, ls=(0, (3, 3)))
+    ours, sev = curve["methods"]["Bug Risk Radar (ridge)"]["recall"][j], curve["methods"]["CVSS ranking"]["recall"][j]
+    ax.scatter([100, 100], [100 * ours, 100 * sev], color=["#d9480f", "#9aa0a8"], s=70, zorder=3)
+    ax.set_xlim(0, ks[-1]); ax.set_ylim(0, 100)
+    ax.set_xticks([25, 100, 250, 500]); ax.set_yticks([0, 25, 50, 75, 100])
+    ax.set_yticklabels([f"{v}%" for v in [0, 25, 50, 75, 100]])
+    ax.tick_params(labelsize=13, colors="#4c525d")
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    fig.text(0.78, 0.50, f"{100 * ours:.0f}%", fontsize=64, color="#d9480f", fontweight="bold", family="monospace")
+    fig.text(0.78, 0.44, "Bug Risk Radar at 100", fontsize=15, color="#17191e")
+    fig.text(0.78, 0.27, f"{100 * sev:.0f}%", fontsize=48, color="#6b7280", fontweight="bold", family="monospace")
+    fig.text(0.78, 0.22, "sorting by severity", fontsize=15, color="#4c525d")
+    fig.savefig(ASSETS / "og.png", dpi=100, facecolor=fig.get_facecolor())
+    plt.close(fig)
 
 
 if __name__ == "__main__":
@@ -143,6 +186,7 @@ if __name__ == "__main__":
     b = budget()
     print("budget.json: exploited", b["n_exploited"], "| avg per full month", b["avg_per_full_month"], "over", b["full_months"],
           "| recall at 100:", {k: v[b["budgets"].index(100)] for k, v in b["recall"].items()})
+    og_image()
     o, sc = lasso_text()
     print("lasso_text.json: vocab", len(o["df"]), "| nonzero weights", len(o["coef_index"]), "| examples", {k: v["id"] for k, v in o["examples"].items()})
     for f in ("budget.json", "lasso_text.json"):

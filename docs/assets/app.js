@@ -37,6 +37,12 @@
     $("n-exp").textContent = n;
     $("hero-avg").textContent = (Math.round(B.avg_per_full_month / 100) * 100).toLocaleString("en-US");
     var lit = new Uint8Array(n);
+    // ticks at their true place on the track (the thumb centre runs from half a thumb in to half a thumb from the end)
+    var lo = +slider.min, hi = +slider.max;
+    document.querySelectorAll(".ticks span").forEach(function (t) {
+      var f = (+t.dataset.v - lo) / (hi - lo);
+      t.style.left = "calc(var(--thumb) / 2 + " + f + " * (100% - var(--thumb)))";
+    });
 
     // one column per month, dots stacked from the bottom
     var cols = B.months.map(function (m, i) {
@@ -134,9 +140,13 @@
       loading = fetch("assets/lasso_text.json").then(function (r) { return r.json(); }).then(function (data) {
         M = S.build(data);
         EX = data.examples;
-        $("ex2-id").textContent = EX.exploited.id;
-        $("ex3-id").textContent = EX.typical.id;
-        if (!ta.value) { ta.value = EX.log4shell.text; }
+        var stop = new Set(data.display.stop_words), minDf = data.display.min_df;
+        // display only: a term is shown if none of its words is a stop word and it is in 50+ training documents
+        M.shown = function (term) {
+          var i = M.index.get(term);
+          return i !== undefined && data.df[i] >= minDf && term.split(" ").every(function (w) { return !stop.has(w); });
+        };
+        if (!ta.value) { ta.value = EX.sharepoint.text; }
         read();
       }).catch(function () { $("highlight").textContent = "The word weights could not be loaded."; });
     }
@@ -151,7 +161,9 @@
       $("pct").textContent = "·"; $("up").innerHTML = ""; $("down").innerHTML = ""; $("removed").hidden = true;
       return;
     }
-    var res = S.score(M, text), sp = S.spans(M, res), s = res.masked, html = "", at = 0;
+    var res = S.score(M, text), shown = new Map();
+    res.contrib.forEach(function (v, term) { if (M.shown(term)) shown.set(term, v); });
+    var sp = S.spans(M, { masked: res.masked, contrib: shown }), s = res.masked, html = "", at = 0;
     var maxAbs = Math.max(0.25, Math.max.apply(null, sp.map(function (x) { return Math.abs(x.value); }).concat([0])));
     sp.forEach(function (x) {
       html += esc(s.slice(at, x.start));
@@ -171,7 +183,7 @@
     $("meter-fill").style.left = "calc(" + p.toFixed(1) + "% - 2px)";
 
     var terms = [];
-    res.contrib.forEach(function (v, term) { terms.push([term, v.value]); });
+    shown.forEach(function (v, term) { terms.push([term, v.value]); });
     terms.sort(function (a, b) { return b[1] - a[1]; });
     function li(t) { return "<li>" + esc(t[0]) + "<span>" + (t[1] > 0 ? "+" : "") + t[1].toFixed(3) + "</span></li>"; }
     $("up").innerHTML = terms.filter(function (t) { return t[1] > 0; }).slice(0, 5).map(li).join("") || "<li>none</li>";
@@ -193,6 +205,29 @@
       loadModel().then(function () { ta.value = EX[b.dataset.ex].text; read(); });
     });
   });
+  // ---------------------------------------------------------------- chart lightbox
+  var box = $("lightbox"), boxImg = $("lightbox-img"), boxCap = $("lightbox-cap"), opener = null;
+  function openBox(img) {
+    opener = img;
+    boxImg.src = img.currentSrc || img.src;
+    boxImg.alt = img.alt;
+    boxCap.textContent = img.alt;
+    box.showModal();
+  }
+  document.querySelectorAll("figure img, .card img, .gallery img").forEach(function (img) {
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-label", "Open full size: " + img.alt);
+    img.classList.add("zoomable");
+    img.addEventListener("click", function () { openBox(img); });
+    img.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBox(img); }
+    });
+  });
+  $("lightbox-close").addEventListener("click", function () { box.close(); });
+  box.addEventListener("click", function (e) { if (e.target === box) box.close(); });   // click on the backdrop
+  box.addEventListener("close", function () { if (opener) opener.focus(); });            // Esc closes natively
+
   if ("IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (entries) {
       if (entries.some(function (e) { return e.isIntersecting; })) { loadModel(); io.disconnect(); }

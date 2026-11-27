@@ -6,6 +6,21 @@
 <title>Bug Risk Radar</title>
 <meta name="description" content="Which new software bugs will attackers use? A day-one model tested on 145,022 CVEs from 2025 to 2026.">
 <meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://arjunn28.github.io/bug-risk-radar/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bug Risk Radar">
+<meta property="og:title" content="Bug Risk Radar: you can fix 100. Which 100?">
+<meta property="og:description" content="Which new software bugs will attackers use? A day-one model tested on 145,022 CVEs from 2025 to 2026 catches 34% of exploited bugs at 100 a month, against 17% for sorting by severity.">
+<meta property="og:url" content="https://arjunn28.github.io/bug-risk-radar/">
+<meta property="og:image" content="https://arjunn28.github.io/bug-risk-radar/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Line chart of exploited bugs caught by bugs reviewed per month: Bug Risk Radar 34% at 100, sorting by severity 17%.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bug Risk Radar: you can fix 100. Which 100?">
+<meta name="twitter:description" content="Which new software bugs will attackers use? A day-one model tested on 145,022 CVEs from 2025 to 2026 catches 34% of exploited bugs at 100 a month, against 17% for sorting by severity.">
+<meta name="twitter:image" content="https://arjunn28.github.io/bug-risk-radar/assets/og.png">
+<meta name="twitter:image:alt" content="Line chart of exploited bugs caught by bugs reviewed per month: Bug Risk Radar 34% at 100, sorting by severity 17%.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23d9480f' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23d9480f'/%3E%3C/svg%3E">
 <script>
   (function () {
@@ -37,10 +52,20 @@
 <main>
   <!-- 1. Hero -->
   <section class="hero wrap">
+    <div class="hero-grid">
+    <div>
     <p class="eyebrow">Predicting exploited vulnerabilities on day one</p>
     <h1>Every month, about <span class="num" id="hero-avg">6,300</span> new bugs.<br>You can fix 100. <em>Which 100?</em></h1>
     <p class="lede"><strong>Short answer:</strong> at 100 a month, Bug Risk Radar catches <span class="hl">34%</span> of the bugs attackers used. Sorting by severity catches <span class="hl-muted">17%</span>.</p>
     <p class="sub">A model that reads a vulnerability on the day it is published, tested on 145,022 CVEs from 2025 to 2026 that it had never seen. The monthly figure is the average of the 22 full months in that test set.</p>
+    </div>
+    <aside class="stat-pair" aria-label="Exploited bugs caught at 100 a month">
+      <div class="stat us"><span class="stat-num mono">34%</span><span class="stat-name">Bug Risk Radar</span></div>
+      <span class="stat-vs" aria-hidden="true">vs</span>
+      <div class="stat"><span class="stat-num mono">17%</span><span class="stat-name">sorting by severity</span></div>
+      <p class="stat-note">exploited bugs caught at 100 a month</p>
+    </aside>
+    </div>
   </section>
 
   <!-- 2. The 100-bug budget -->
@@ -53,7 +78,7 @@
         <div class="slider-box">
           <label for="k">Bugs reviewed per month: <output id="k-out" class="mono" for="k">100</output></label>
           <input id="k" type="range" min="25" max="500" step="25" value="100">
-          <div class="ticks mono" aria-hidden="true"><span>25</span><span>100</span><span>250</span><span>500</span></div>
+          <div class="ticks mono" aria-hidden="true"><span data-v="25">25</span><span data-v="100">100</span><span data-v="250">250</span><span data-v="500">500</span></div>
         </div>
         <fieldset class="seg" aria-label="Method shown in the dot field">
           <legend class="sr">Method shown in the dot field</legend>
@@ -70,8 +95,9 @@
         <p id="field-caption" class="field-caption"></p>
         <p class="legend"><span class="dot-key on" aria-hidden="true"></span> caught <span class="dot-key" aria-hidden="true"></span> missed</p>
       </div>
+      <p class="field-legend">Each column is a month. Each dot is one exploited bug.</p>
       <div id="field" class="field" role="group" aria-label="Exploited test CVEs by publication month. Use the arrow keys to move between them."></div>
-      <p id="dot-info" class="dot-info mono" aria-live="polite">Hover, tap or use the arrow keys on a dot to see the bug.</p>
+      <p id="dot-info" class="dot-info" aria-live="polite">Hover, tap or use the arrow keys on a dot to see the bug.</p>
       <p class="note">EPSS uses information from after publication (its first score comes a median of 1 day after a bug is published). Random shows the expected share. Each month's picks come only from bugs published that month.</p>
     </div>
   </section>
@@ -80,10 +106,11 @@
   <section id="read" class="wrap">
     <h2>Read a bug like the model does</h2>
     <p class="intro">Paste a CVE description or try an example. Words the model links to exploitation glow warm; words it links to ignored bugs turn cool. Sentences that already say the bug is being attacked are removed first, exactly as in training.</p>
-    <div class="examples" role="group" aria-label="Example descriptions">
-      <button type="button" data-ex="log4shell">Log4Shell <span class="mono">CVE-2021-44228</span></button>
-      <button type="button" data-ex="exploited">Exploited in 2025 <span class="mono" id="ex2-id">CVE-2025-53770</span></button>
-      <button type="button" data-ex="typical">Typical, not exploited <span class="mono" id="ex3-id">CVE-2025-11241</span></button>
+    <p class="examples-label" id="ex-label">Bugs the model never saw (2025 to 2026)</p>
+    <div class="examples" role="group" aria-labelledby="ex-label">
+      <button type="button" data-ex="sharepoint">SharePoint, exploited <span class="mono">CVE-2025-53770</span></button>
+      <button type="button" data-ex="citrixbleed2">CitrixBleed 2, exploited <span class="mono">CVE-2025-5777</span></button>
+      <button type="button" data-ex="typical">WordPress plugin, not exploited <span class="mono">CVE-2025-11241</span></button>
     </div>
     <label for="desc" class="sr">CVE description</label>
     <textarea id="desc" rows="5" placeholder="For example: A buffer overflow in the VPN gateway allows unauthenticated remote attackers to execute arbitrary code."></textarea>
@@ -102,6 +129,7 @@
         <div><h3>Lowers the score</h3><ol id="down"></ol></div>
       </div>
       <p class="legend"><span class="sw warm" aria-hidden="true"></span> raises risk <span class="sw cool" aria-hidden="true"></span> lowers risk</p>
+      <p class="caveat">Common words and rare terms are hidden from the lists; the score uses every term.</p>
       <p class="caveat">Text-only demo using the lasso word weights. The full model also uses the CNA score, vendor and more.</p>
     </div>
   </section>
@@ -161,8 +189,8 @@
       </article>
       <article class="card">
         <h3>It works on new bugs</h3>
-        <p class="big mono">+0.032</p>
-        <p>PR-AUC over severity ranking on 2025 to 2026 (95% CI +0.021 to +0.050), so H1 holds. EPSS reaches 0.058 against 0.046, but that gap is not significant (−0.012, 95% CI −0.040 to +0.014).</p>
+        <p class="big mono">3.3×</p>
+        <p>PR-AUC vs severity ranking on 2025 to 2026 (0.046 vs 0.014). The gain is +0.032 (95% CI +0.021 to +0.050), so H1 holds. EPSS reaches 0.058 against 0.046, but that gap is not significant (−0.012, 95% CI −0.040 to +0.014).</p>
         <img src="assets/img/test_pr_curves.png" loading="lazy" alt="Precision-recall curves on the 2025 to 2026 test set: Bug Risk Radar PR-AUC 0.046, EPSS 0.058, CVSS ranking 0.014 and random 0.003.">
       </article>
     </div>
@@ -299,6 +327,12 @@
   </div>
   <p class="wrap fine">A prioritization aid, not a guarantee. Labels are incomplete.</p>
 </footer>
+
+<dialog id="lightbox" class="lightbox" aria-label="Chart, full size">
+  <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close">×</button>
+  <img id="lightbox-img" alt="">
+  <p id="lightbox-cap" class="lightbox-cap"></p>
+</dialog>
 
 <script src="assets/scoring.js"></script>
 <script src="assets/app.js"></script>
